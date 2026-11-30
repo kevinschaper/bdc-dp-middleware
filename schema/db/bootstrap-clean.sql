@@ -18,8 +18,9 @@
 --   -v drop_login_roles=false
 -- or, before pasting, enter: \set drop_login_roles false
 --
--- If another database on the server holds objects or grants of these roles, DROP ROLE
--- fails; run REASSIGN OWNED BY / DROP OWNED BY in that database first.
+-- A role that can't be dropped (e.g. another database on the server holds objects or
+-- grants of it) is kept, with a WARNING, and the script goes on. To drop it, run
+-- REASSIGN OWNED BY / DROP OWNED BY in that database, then run this script again.
 -- =====================================================================
 
 \set ON_ERROR_STOP on
@@ -63,9 +64,31 @@ DROP DATABASE IF EXISTS bdc_dp_hm_index WITH (FORCE);
 -- ---------------------------------------------------------------------
 -- Roles. Dropping the databases already removed the objects, the database grants and
 -- deploy_migrations' per-database settings; dropping a role removes its memberships.
+--
+-- A role that can't be dropped (it still owns objects or has grants in another
+-- database, or this administrator may not drop it) is left in place with a WARNING,
+-- and the script goes on: each role is dropped on its own, and its error is caught.
 -- ---------------------------------------------------------------------
 \if :drop_login_roles
-DROP ROLE IF EXISTS deploy_migrations, rebuild_job, api_search, api_counting,
-                    api_public, clearinghouse;
+DO $$
+DECLARE
+  role_name text;
+BEGIN
+  FOREACH role_name IN ARRAY ARRAY['deploy_migrations', 'rebuild_job', 'api_search',
+                                   'api_counting', 'api_public', 'clearinghouse'] LOOP
+    BEGIN
+      EXECUTE pg_catalog.format('DROP ROLE IF EXISTS %I', role_name);
+    EXCEPTION WHEN OTHERS THEN
+      RAISE WARNING 'Role % was not dropped: %', role_name, SQLERRM;
+    END;
+  END LOOP;
+END
+$$;
 \endif
-DROP ROLE IF EXISTS bdc_dp_owner;
+DO $$
+BEGIN
+  DROP ROLE IF EXISTS bdc_dp_owner;
+EXCEPTION WHEN OTHERS THEN
+  RAISE WARNING 'Role bdc_dp_owner was not dropped: %', SQLERRM;
+END
+$$;

@@ -1,8 +1,11 @@
 package gov.nih.nhlbi.bdc.dataportal.cohortbuilder.db.parse;
 
 import java.math.BigDecimal;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.SortedMap;
+import java.util.TreeMap;
 
 import tools.jackson.databind.JsonNode;
 
@@ -41,7 +44,8 @@ public class ParseMeasurementObservationEventCommand extends EventParseCommand {
               observation_type is written as N/A.
             """);
 
-    private static final Map<Integer, String> REQUIRED = Map.of(CONCEPT, "observation_type");
+    private static final SortedMap<Integer, String> REQUIRED = Collections.unmodifiableSortedMap(
+            new TreeMap<>(Map.of(CONCEPT, "observation_type")));
 
     @Override
     protected String name() {
@@ -64,7 +68,7 @@ public class ParseMeasurementObservationEventCommand extends EventParseCommand {
     }
 
     @Override
-    protected Map<Integer, String> required() {
+    protected SortedMap<Integer, String> required() {
         return REQUIRED;
     }
 

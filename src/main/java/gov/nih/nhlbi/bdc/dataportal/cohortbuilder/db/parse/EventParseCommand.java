@@ -11,6 +11,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.SortedMap;
 
 import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.cli.PostgresConnectionOptions;
 import org.slf4j.Logger;
@@ -94,9 +95,10 @@ public abstract class EventParseCommand extends ReleaseParseCommand {
 
     /**
      * The columns that are written as {@value #NOT_AVAILABLE} when missing, by index, with the
-     * BDC-HM slot each comes from, for the log.
+     * BDC-HM slot each comes from, for the log. Sorted, so the log lines come out in column
+     * order.
      */
-    protected abstract Map<Integer, String> required();
+    protected abstract SortedMap<Integer, String> required();
 
     /**
      * One object as its pending row ({@link #newRow}), with the ordinal still null, and the

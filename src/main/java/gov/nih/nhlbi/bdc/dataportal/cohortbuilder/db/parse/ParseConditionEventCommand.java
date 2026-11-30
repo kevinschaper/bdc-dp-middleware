@@ -1,6 +1,9 @@
 package gov.nih.nhlbi.bdc.dataportal.cohortbuilder.db.parse;
 
+import java.util.Collections;
 import java.util.Map;
+import java.util.SortedMap;
+import java.util.TreeMap;
 
 import tools.jackson.databind.JsonNode;
 
@@ -29,8 +32,8 @@ public class ParseConditionEventCommand extends EventParseCommand {
               A missing condition_concept or relationship_to_participant is written as N/A.
             """);
 
-    private static final Map<Integer, String> REQUIRED = Map.of(
-            CONCEPT, "condition_concept", RELATIONSHIP, "relationship_to_participant");
+    private static final SortedMap<Integer, String> REQUIRED = Collections.unmodifiableSortedMap(new TreeMap<>(
+            Map.of(CONCEPT, "condition_concept", RELATIONSHIP, "relationship_to_participant")));
 
     @Override
     protected String name() {
@@ -53,7 +56,7 @@ public class ParseConditionEventCommand extends EventParseCommand {
     }
 
     @Override
-    protected Map<Integer, String> required() {
+    protected SortedMap<Integer, String> required() {
         return REQUIRED;
     }
 

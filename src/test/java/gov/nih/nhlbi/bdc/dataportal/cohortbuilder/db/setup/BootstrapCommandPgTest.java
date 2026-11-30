@@ -91,6 +91,33 @@ class BootstrapCommandPgTest {
                 .as("rebuild_job was dropped and recreated").isZero();
     }
 
+    /**
+     * A role with grants in another database can't be dropped; clean keeps it (with its
+     * password) and goes on. Bootstrap then recreates the roles it did drop.
+     */
+    @Test
+    void cleanKeepsARoleItCannotDropAndDropsTheRest() {
+        admin.execute("CREATE TABLE bootstrap_test_grant (x int)");
+        try {
+            admin.execute("GRANT SELECT ON bootstrap_test_grant TO rebuild_job");
+            admin.execute("ALTER ROLE rebuild_job PASSWORD 'kept'");
+            admin.execute("ALTER ROLE api_public PASSWORD 'dropped'");
+            assertThat(bootstrap(DB, "--bootstrap.clean")).isEqualTo(CliCommand.EXIT_OK);
+            assertThat(count("SELECT count(*) FROM pg_authid WHERE rolname = 'rebuild_job' AND rolpassword IS NOT NULL"))
+                    .as("rebuild_job wasn't dropped").isEqualTo(1);
+            assertThat(count("SELECT count(*) FROM pg_authid WHERE rolname = 'api_public' AND rolpassword IS NOT NULL"))
+                    .as("api_public was dropped and recreated").isZero();
+            for (String role : ROLES) {
+                assertThat(count("SELECT count(*) FROM pg_roles WHERE rolname = ?", role)).as(role).isEqualTo(1);
+            }
+        } finally {
+            admin.execute("DROP TABLE bootstrap_test_grant");
+        }
+        assertThat(bootstrap(DB, "--bootstrap.clean")).isEqualTo(CliCommand.EXIT_OK);
+        assertThat(count("SELECT count(*) FROM pg_authid WHERE rolname = 'rebuild_job' AND rolpassword IS NOT NULL"))
+                .as("rebuild_job was dropped once nothing depended on it").isZero();
+    }
+
     private static int bootstrap(String database, String... options) {
         List<String> args = new ArrayList<>(List.of("bootstrap", "--db.host=" + HOST, "--db.port=" + PORT,
                 "--db.name=" + database, "--db.user=" + USER));

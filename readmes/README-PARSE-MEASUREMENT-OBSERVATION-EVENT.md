@@ -133,7 +133,7 @@ has none of its own:
 | `--db.user=USER` | `rebuild_job` | user to connect as |
 | `--db.password=PASSWORD` | `PGPASSWORD`, else none | its password |
 | `--db.host=HOST` | `localhost` | |
-| `--db.port=PORT` | `5432` | |
+| `--db.port=PORT` | `PGPORT`, else `5432` | |
 | `--source.db.name=DATABASE` | *(required)* | database the objects were loaded into |
 | `--source.db.user=USER` | `--db.user` | |
 | `--source.db.password=PASSWORD` | the target's password | |

@@ -100,7 +100,7 @@ user.
 | `--db.user=USER` | `rebuild_job` | user to connect as |
 | `--db.password=PASSWORD` | `PGPASSWORD`, else none | its password |
 | `--db.host=HOST` | `localhost` | |
-| `--db.port=PORT` | `5432` | |
+| `--db.port=PORT` | `PGPORT`, else `5432` | |
 
 `rebuild_job` is the role `hm_index.sql` grants this to: it can run
 `hm.create_release_partitions` and write the `hm` tables.

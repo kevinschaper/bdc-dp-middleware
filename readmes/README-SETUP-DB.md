@@ -95,7 +95,7 @@ script has its database. Passing `--db.name` is an error.
 | `--db.user=USER` | `deploy_migrations` | user to connect as |
 | `--db.password=PASSWORD` | `PGPASSWORD`, else none | its password |
 | `--db.host=HOST` | `localhost` | |
-| `--db.port=PORT` | `5432` | |
+| `--db.port=PORT` | `PGPORT`, else `5432` | |
 
 ### Options
 

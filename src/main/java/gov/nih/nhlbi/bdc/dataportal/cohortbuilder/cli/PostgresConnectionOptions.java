@@ -11,8 +11,9 @@ import org.springframework.boot.ApplicationArguments;
  * The PostgreSQL connection options shared by the commands that connect to a database:
  * {@code --db.name} and {@code --db.user} (required, no defaults), {@code --db.password}
  * (else the {@code PGPASSWORD} environment variable, else none), {@code --db.host} and
- * {@code --db.port}. Only the command line counts, so environment variables like DB_NAME
- * can't stand in for a required option.
+ * {@code --db.port} (else the {@code PGPORT} environment variable, else 5432). Only the
+ * command line counts for the required options, so environment variables like DB_NAME
+ * can't stand in for one.
  */
 public record PostgresConnectionOptions(String host, int port, String database, String user, String password) {
 
@@ -47,7 +48,7 @@ public record PostgresConnectionOptions(String host, int port, String database, 
         return """
                   --db.password=PASSWORD        its password (default: PGPASSWORD, else none)
                   --db.host=HOST                (default %s)
-                  --db.port=PORT                (default %d)
+                  --db.port=PORT                (default: PGPORT, else %d)
                 """.formatted(DEFAULT_HOST, DEFAULT_PORT);
     }
 
@@ -76,7 +77,8 @@ public record PostgresConnectionOptions(String host, int port, String database, 
      * The options in {@code args}, with {@code defaultDatabase} and {@code defaultUser}
      * for {@code --db.name} and {@code --db.user} when they're missing.
      *
-     * @throws IllegalArgumentException if {@code --db.port} isn't a number
+     * @throws IllegalArgumentException if {@code --db.port}, or {@code PGPORT} when it's
+     *         used, isn't a number
      */
     public static PostgresConnectionOptions from(ApplicationArguments args, String defaultDatabase,
             String defaultUser) {
@@ -86,10 +88,28 @@ public record PostgresConnectionOptions(String host, int port, String database, 
         }
         return new PostgresConnectionOptions(
                 CliCommand.orDefault(CliCommand.option(args, "db.host"), DEFAULT_HOST),
-                CliCommand.intOption(args, "db.port", DEFAULT_PORT),
+                CliCommand.option(args, "db.port") != null ? CliCommand.intOption(args, "db.port", DEFAULT_PORT)
+                        : defaultPort(System.getenv("PGPORT")),
                 CliCommand.orDefault(CliCommand.option(args, "db.name"), defaultDatabase),
                 CliCommand.orDefault(CliCommand.option(args, "db.user"), defaultUser),
                 password);
+    }
+
+    /**
+     * The port when {@code --db.port} isn't given: {@code pgport} (the {@code PGPORT}
+     * environment variable) when it's set and not blank, else {@link #DEFAULT_PORT}.
+     *
+     * @throws IllegalArgumentException if {@code pgport} isn't a number
+     */
+    static int defaultPort(String pgport) {
+        if (pgport == null || pgport.isBlank()) {
+            return DEFAULT_PORT;
+        }
+        try {
+            return Integer.parseInt(pgport.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("PGPORT must be a number: " + pgport);
+        }
     }
 
     /**

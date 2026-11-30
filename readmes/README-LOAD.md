@@ -75,12 +75,14 @@ the command prints what's missing and exits with status 2, without connecting.
 | `--db.user=USER` | *(required)* | user to connect as |
 | `--db.password=PASSWORD` | `PGPASSWORD` env var, else none | the user's password |
 | `--db.host=HOST` | `localhost` | |
-| `--db.port=PORT` | `5432` | |
+| `--db.port=PORT` | `PGPORT`, else `5432` | |
 
 These are read only from the command line. Environment variables such as `DB_NAME`
-don't fill them in. The one exception is the password. If `--db.password` isn't given,
-the standard `PGPASSWORD` variable is used if it's set. That keeps the password out of
-your shell history and the process list:
+don't fill them in. There are two exceptions, both standard PostgreSQL variables:
+
+- **Port:** if `--db.port` isn't given, `PGPORT` is used if it's set.
+- **Password:** if `--db.password` isn't given, `PGPASSWORD` is used if it's set. That
+  keeps the password out of your shell history and the process list:
 
 ```bash
 PGPASSWORD='s3cret' java -jar target/app.jar load --db.name=mydb --db.user=me path/to/data
@@ -249,7 +251,7 @@ To keep different loads apart, use a different table or schema, for example
 | message | cause / fix |
 |---|---|
 | `load: missing --db.name, --db.user ...` | Give the database and user: `--db.name=... --db.user=...`. |
-| `Stopped: PostgreSQL is unavailable: ... Connection refused` | Nothing is listening on that host and port. Check `--db.host` and `--db.port`. |
+| `Stopped: PostgreSQL is unavailable: ... Connection refused` | Nothing is listening on that host and port. Check `--db.host` and `--db.port` (or `PGPORT`). |
 | `Stopped: PostgreSQL is unavailable: ... FATAL: database "..." does not exist` / `role "..." does not exist` | The command doesn't create databases or users. Create them (or ask your DBA), or pass the right `--db.name` / `--db.user`. |
 | `... password authentication failed for user ...` / `... no password was provided` | Pass `--db.password=...` or set `PGPASSWORD`. |
 | `permission denied for database ...` | The user can't create the schema. Have it created for the user, or use one that exists (`--load.schema=...`). |

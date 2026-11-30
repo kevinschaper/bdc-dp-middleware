@@ -76,7 +76,7 @@ java -jar target/app.jar bootstrap --help   # all the options
 | `--db.name=DATABASE` | Required. The database to connect to first, usually `postgres`. |
 | `--db.user=USER` | Required. The administrator: a superuser, or a role with `CREATEROLE` and `CREATEDB`. |
 | `--db.password=PASSWORD` | Its password. Default: the `PGPASSWORD` environment variable, else none. |
-| `--db.host=HOST`, `--db.port=PORT` | Default `localhost` and `5432`. |
+| `--db.host=HOST`, `--db.port=PORT` | Default `localhost`, and the `PGPORT` environment variable, else `5432`. |
 | `--bootstrap.clean` | Run `bootstrap-clean.sql` first (see [Starting over](#starting-over-bootstrap-cleansql-development-servers-only)). |
 | `--bootstrap.drop-login-roles=false` | With `--bootstrap.clean`, keep the login roles, like `-v drop_login_roles=false`. |
 
@@ -308,9 +308,13 @@ A non-superuser administrator can drop only the roles it may administer, which
 means roles it created itself. If a superuser ran
 `bootstrap.sql`, run the clean script as a superuser too.
 
-If other databases on the server have objects or grants that belong to these
-roles, `DROP ROLE` fails. Run `REASSIGN OWNED BY ... TO ...` and `DROP OWNED BY ...`
-in each of those databases first.
+A role that can't be dropped doesn't stop the script: it stays, with a
+`WARNING: Role NAME was not dropped: ...` (a `WARN` line from the jar), and the
+other roles are still dropped. That happens when other databases on the server
+have objects or grants that belong to it, or when this administrator may not drop
+it. To drop it, run `REASSIGN OWNED BY ... TO ...` and `DROP OWNED BY ...` in each
+of those databases (or switch to a superuser), then run the clean script again.
+`bootstrap.sql` reuses a role that's still there.
 
 ## Troubleshooting
 
@@ -345,8 +349,10 @@ connected to `bdc_dp_hm_index`, run repeatedly, and run with
 The jar's `bootstrap` command (`BootstrapCommandPgTest`, opt-in with
 `PG_TEST_BOOTSTRAP=true`, because it drops the databases and roles), on
 PostgreSQL 16 and 18. It was run twice, run with `--bootstrap.clean` while
-another session was connected to `bdc_dp_hm_index`, and run with
-`--bootstrap.drop-login-roles=false`. `SetupDbCommandPgTest` then runs
+another session was connected to `bdc_dp_hm_index`, run with
+`--bootstrap.drop-login-roles=false`, and run while `rebuild_job` had a grant in
+another database (it kept `rebuild_job` with a warning and dropped the other roles).
+`SetupDbCommandPgTest` then runs
 `setup-db` after it as `deploy_migrations`, and every object in `hm`, `catalog`
 and `access` belonged to `bdc_dp_owner`. It was
 also run from the command line as a non-superuser with `CREATEROLE` and

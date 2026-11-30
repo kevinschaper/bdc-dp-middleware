@@ -45,8 +45,9 @@ PostgreSQL 16+ server for the schema scripts. It runs the jar's copy of
 [`schema/db/bootstrap.sql`](schema/db/bootstrap.sql), which creates the roles, the
 databases `bdc_dp_metadata` and `bdc_dp_hm_index`, and their grants. It's safe to
 re-run, and it needs no `psql`. `--bootstrap.clean` first drops everything the script
-creates (development servers only). The password comes from `--db.password` or
-`PGPASSWORD`. It takes the same connection options as `load`. See
+creates (development servers only); a role it can't drop is kept, with a warning. The
+password comes from `--db.password` or `PGPASSWORD`, and the port from `--db.port` or
+`PGPORT`, else 5432. It takes the same connection options as `load`. See
 [schema/db/README-bootstrap.md](schema/db/README-bootstrap.md#the-jars-bootstrap-command).
 
 ## Set up the database schemas in PostgreSQL
@@ -56,7 +57,8 @@ creates (development servers only). The password comes from `--db.password` or
 `bdc_dp_metadata`) and `schema/db/hm_index.sql` (in `bdc_dp_hm_index`): both by default,
 or the ones named. It connects as `deploy_migrations` by default, which `bootstrap.sql`
 makes act as `bdc_dp_owner`, and does no other setup. A script that fails changes
-nothing. The password comes from `--db.password` or `PGPASSWORD`. See
+nothing. The password comes from `--db.password` or `PGPASSWORD`, and the port from
+`--db.port` or `PGPORT`. See
 [readmes/README-SETUP-DB.md](readmes/README-SETUP-DB.md).
 
 ## Number a release's participants

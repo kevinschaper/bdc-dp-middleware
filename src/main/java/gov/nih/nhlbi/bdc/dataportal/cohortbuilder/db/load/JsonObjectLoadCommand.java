@@ -19,7 +19,8 @@ import org.springframework.boot.ApplicationArguments;
  * <p>Each PATH is a file, or a directory searched recursively. The database and user
  * are required ({@code --db.name}, {@code --db.user}); there are no defaults. The
  * password is {@code --db.password}, else the {@code PGPASSWORD} environment variable,
- * else none (for servers that don't ask for one). The command only connects to that
+ * else none (for servers that don't ask for one), and the port is {@code --db.port}, else
+ * {@code PGPORT}, else 5432. The command only connects to that
  * database as that user, and only creates the schema and table it loads into, when
  * they're missing.
  *

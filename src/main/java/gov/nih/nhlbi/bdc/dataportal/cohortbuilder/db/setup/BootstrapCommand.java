@@ -191,9 +191,14 @@ public class BootstrapCommand extends CliCommand {
             connection.close();
         }
 
+        /** Logs NOTICEs as INFO and WARNINGs (SQLSTATE class 01) as WARN. */
         private static void logNotices(SQLWarning warning) {
             for (SQLWarning w = warning; w != null; w = w.getNextWarning()) {
-                log.info("PostgreSQL: {}", w.getMessage());
+                if (w.getSQLState() != null && w.getSQLState().startsWith("01")) {
+                    log.warn("PostgreSQL: {}", w.getMessage());
+                } else {
+                    log.info("PostgreSQL: {}", w.getMessage());
+                }
             }
         }
     }
