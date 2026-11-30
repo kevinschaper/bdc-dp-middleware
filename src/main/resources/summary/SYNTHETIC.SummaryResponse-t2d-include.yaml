@@ -1,117 +1,118 @@
-# SYNTHETIC: standalone UI fixture, not calculated from participant data.
-# Counts and demographic distributions are illustrative, not derived from the
-# fasting-glucose example. Represents ONESELF / PRESENT type 2 diabetes only.
+# SYNTHETIC: illustrative T2D INCLUDE scenario, not observed data.
 release: example-release
 focus: []
 filter:
 - urn:bdc:summary:Y29uZGl0aW9ufE1PTkRPOjAwMDUxNDh8T05FU0VMRnxQUkVTRU5U
 min_count: 10
 terms:
-- curie: MONDO:0005148
-  label: type 2 diabetes mellitus
-  vocabulary: MONDO
+  MONDO:0005148:
+    label: type 2 diabetes mellitus
+    vocabulary: MONDO
 studies:
 - research_study: palette:study_one
   participant_count: 90
-  demographics:
-  - id: palette:demography/sex
-    summarized_slot: sex
-    participant_count: 90
-    values:
-    - id: palette:demography/sex/FEMALE
-      summarized_slot: sex
-      participant_count: 50
-      sex: FEMALE
-    - id: palette:demography/sex/MALE
-      summarized_slot: sex
-      participant_count: 40
-      sex: MALE
-  - id: palette:demography/race
-    summarized_slot: race
-    participant_count: 90
-    values:
-    - id: palette:demography/race/WHITE
-      summarized_slot: race
-      participant_count: 50
-      race:
-      - WHITE
-    - id: palette:demography/race/BLACK_OR_AFRICAN_AMERICAN
-      summarized_slot: race
-      participant_count: 25
-      race:
-      - BLACK_OR_AFRICAN_AMERICAN
-    - id: palette:demography/race/ASIAN
-      summarized_slot: race
-      participant_count: 15
-      race:
-      - ASIAN
-  - id: palette:demography/ethnicity
-    summarized_slot: ethnicity
-    participant_count: 90
-    values:
-    - id: palette:demography/ethnicity/HISPANIC_OR_LATINO
-      summarized_slot: ethnicity
-      participant_count: 20
-      ethnicity: HISPANIC_OR_LATINO
-    - id: palette:demography/ethnicity/NOT_HISPANIC_OR_LATINO
-      summarized_slot: ethnicity
-      participant_count: 70
-      ethnicity: NOT_HISPANIC_OR_LATINO
-  conditions:
-  - id: urn:bdc:summary:Y29uZGl0aW9ufE1PTkRPOjAwMDUxNDh8T05FU0VMRnxQUkVTRU5U
-    condition_concept: MONDO:0005148
-    condition_status: PRESENT
-    relationship_to_participant: ONESELF
-    participant_count: 90
 - research_study: palette:study_two
   participant_count: 80
+summary:
   demographics:
   - id: palette:demography/sex
     summarized_slot: sex
-    participant_count: 80
+    studies:
+    - research_study: palette:study_one
+      participant_count: 90
+    - research_study: palette:study_two
+      participant_count: 80
     values:
     - id: palette:demography/sex/FEMALE
       summarized_slot: sex
-      participant_count: 40
       sex: FEMALE
+      studies:
+      - research_study: palette:study_one
+        participant_count: 50
+      - research_study: palette:study_two
+        participant_count: 40
+      values: []
     - id: palette:demography/sex/MALE
       summarized_slot: sex
-      participant_count: 40
       sex: MALE
+      studies:
+      - research_study: palette:study_one
+        participant_count: 40
+      - research_study: palette:study_two
+        participant_count: 40
+      values: []
   - id: palette:demography/race
     summarized_slot: race
-    participant_count: 80
+    studies:
+    - research_study: palette:study_one
+      participant_count: 90
+    - research_study: palette:study_two
+      participant_count: 80
     values:
     - id: palette:demography/race/WHITE
       summarized_slot: race
-      participant_count: 40
       race:
       - WHITE
+      studies:
+      - research_study: palette:study_one
+        participant_count: 50
+      - research_study: palette:study_two
+        participant_count: 40
+      values: []
     - id: palette:demography/race/BLACK_OR_AFRICAN_AMERICAN
       summarized_slot: race
-      participant_count: 25
       race:
       - BLACK_OR_AFRICAN_AMERICAN
+      studies:
+      - research_study: palette:study_one
+        participant_count: 25
+      - research_study: palette:study_two
+        participant_count: 25
+      values: []
     - id: palette:demography/race/ASIAN
       summarized_slot: race
-      participant_count: 15
       race:
       - ASIAN
+      studies:
+      - research_study: palette:study_one
+        participant_count: 15
+      - research_study: palette:study_two
+        participant_count: 15
+      values: []
   - id: palette:demography/ethnicity
     summarized_slot: ethnicity
-    participant_count: 80
+    studies:
+    - research_study: palette:study_one
+      participant_count: 90
+    - research_study: palette:study_two
+      participant_count: 80
     values:
     - id: palette:demography/ethnicity/HISPANIC_OR_LATINO
       summarized_slot: ethnicity
-      participant_count: 20
       ethnicity: HISPANIC_OR_LATINO
+      studies:
+      - research_study: palette:study_one
+        participant_count: 20
+      - research_study: palette:study_two
+        participant_count: 20
+      values: []
     - id: palette:demography/ethnicity/NOT_HISPANIC_OR_LATINO
       summarized_slot: ethnicity
-      participant_count: 60
       ethnicity: NOT_HISPANIC_OR_LATINO
+      studies:
+      - research_study: palette:study_one
+        participant_count: 70
+      - research_study: palette:study_two
+        participant_count: 60
+      values: []
   conditions:
   - id: urn:bdc:summary:Y29uZGl0aW9ufE1PTkRPOjAwMDUxNDh8T05FU0VMRnxQUkVTRU5U
     condition_concept: MONDO:0005148
     condition_status: PRESENT
     relationship_to_participant: ONESELF
-    participant_count: 80
+    studies:
+    - research_study: palette:study_one
+      participant_count: 90
+    - research_study: palette:study_two
+      participant_count: 80
+    values: []

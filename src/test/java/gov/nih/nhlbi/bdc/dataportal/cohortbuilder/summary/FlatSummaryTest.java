@@ -40,12 +40,11 @@ class FlatSummaryTest {
 
         assertThatThrownBy(() -> service.summary(conflictingFilter, null))
                 .isInstanceOf(ApiException.class);
-        for(var study:included.studies()) {
-            for(var demographic:study.demographics()) {
-                assertThat(demographic.participant_count()).isEqualTo(study.participant_count());
-                assertThat(demographic.values().stream().mapToInt(v->v.participant_count().intValueExact()).sum()).isEqualTo(study.participant_count().intValueExact());
-            }
-        }
+        assertThat(included.summary().conditions()).hasSize(1);
+        assertThat(included.summary().conditions().getFirst().studies())
+                .extracting(v -> v.participant_count().intValueExact()).containsExactly(90,80);
+        assertThat(t2d.terms()).containsKey("MONDO:0005148");
+        assertThat(t2d.summary().measurements()).isNotEmpty();
         var json=JsonMapper.builder().build();
         var dir=Path.of("target/summary-contract");Files.createDirectories(dir);
         Files.writeString(dir.resolve("page-load.json"),json.writeValueAsString(page));
@@ -72,7 +71,7 @@ class FlatSummaryTest {
             assertThat(failure.has("errors")).as(failure.toString()).isFalse();
             assertThat(failure.at("/data/summary").isNull()).isTrue();
             var included=call(http,json,port,Map.of(
-                    "query","query GetSummary($filter: SummaryFilterInput) { summary(filter:$filter) { studies { research_study participant_count demographics { id summarized_slot participant_count values { id participant_count sex race ethnicity } } } } }",
+                    "query","query GetSummary($filter: SummaryFilterInput) { summary(filter:$filter) { studies { research_study participant_count } summary { demographics { id summarized_slot studies { research_study participant_count } values { id studies { research_study participant_count } sex race ethnicity } } } } }",
                     "variables",Map.of("filter",Map.of("condition",Map.of("concept","MONDO:0005148","selection","INCLUDE")))));
             assertThat(included.has("errors")).as(included.toString()).isFalse();
             assertThat(included.at("/data/summary/studies/0/participant_count").asInt()).isEqualTo(90);
@@ -87,7 +86,7 @@ class FlatSummaryTest {
             for(String removed:List.of("searchProbe","searchConditions","pageLoadSnapshot"))
                 assertThat(call(http,json,port,"{ "+removed+" { __typename } }").has("errors")).isTrue();
             assertThat(app.containsBean("elasticsearchTransport")).isFalse();
-            var t2d=call(http,json,port,"{ summary(filter:{summaryId:\"palette:measurement/FAST_GLUC_BLD\"},focus:[\"MONDO:0005148\"]) { studies { participant_count measurements { record_count values { bin_low bin_high participant_count } } } } }");
+            var t2d=call(http,json,port,"{ summary(filter:{summaryId:\"palette:measurement/FAST_GLUC_BLD\"},focus:[\"MONDO:0005148\"]) { studies { participant_count } terms summary { measurements { record_count studies { research_study participant_count } values { bin_low bin_high studies { research_study participant_count } } } } } }");
             assertThat(t2d.has("errors")).as(t2d.toString()).isFalse();
             assertThat(t2d.at("/data/summary/studies/0/participant_count").asInt()).isEqualTo(480);
             assertThat(call(http,json,port,"{ summary { records } }").has("errors")).isTrue();
