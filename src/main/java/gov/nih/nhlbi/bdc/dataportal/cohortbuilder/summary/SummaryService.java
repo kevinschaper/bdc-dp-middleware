@@ -19,6 +19,15 @@ public class SummaryService {
     private record Scenario(Map<String,Object> filter,List<String> focus,SummaryResponse response) {}
     private final List<Scenario> scenarios;
 
+    private static final String CONDITION = "condition";
+    private static final String CONCEPT = "concept";
+    private static final String SELECTION = "selection";
+    private static final String STATUS = "status";
+    private static final String RELATIONSHIP = "relationship";
+
+    private static final Set<String> CONDITION_FIELDS =
+            Set.of(CONCEPT, SELECTION, STATUS, RELATIONSHIP);
+
     public SummaryService(@Value("${summary.scenarios}") Resource manifest) throws java.io.IOException {
         var json=JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
                 .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
@@ -47,7 +56,11 @@ public class SummaryService {
                         else throw new IllegalArgumentException("Condition scenarios require responseFilter.");
                     }
                     if(!response.filter().equals(expected)) throw new IllegalArgumentException("Scenario filter differs from response.");
-                    loaded.add(new Scenario(normalize(entry.filter()),focus,response));
+                    var normalizedFilter = entry.filter() == null
+                            ? null
+                            : normalize(entry.filter());
+
+                    loaded.add(new Scenario(normalizedFilter, focus, response));
                 }
             }
         }
@@ -55,29 +68,77 @@ public class SummaryService {
         scenarios=List.copyOf(loaded);
     }
     public SummaryResponse summary(Map<String,Object> filter,List<String> focus) {
-        var normalized=normalize(filter);
+        var normalized = filter == null ? null : normalize(filter);
         var requested=focus==null?List.<String>of():focus;
         return scenarios.stream().filter(s->Objects.equals(s.filter(),normalized)&&s.focus().equals(requested))
                 .findFirst().map(Scenario::response).orElse(null);
     }
-    /** Normalize only documented condition defaults; never broaden a scenario match. */
-    private static Map<String,Object> normalize(Map<String,Object> filter) {
-        if(filter==null) return null;
-        if(!filter.keySet().equals(Set.of("condition"))) return filter;
-        if(!(filter.get("condition") instanceof Map<?,?> condition)) return filter;
-        if(!Set.of("concept","selection","status","relationship").containsAll(condition.keySet())) return filter;
-        Object selection=condition.get("selection"), status=condition.get("status");
-        if(selection!=null) {
-            if(!Set.of("INCLUDE","EXCLUDE").contains(selection)) return filter;
-            String selectedStatus=selection.equals("INCLUDE")?"PRESENT":"ABSENT";
-            if(status!=null && !selectedStatus.equals(status))
-                throw new ApiException(BAD_USER_INPUT,"selection and status disagree.");
-            status=selectedStatus;
+    /**
+     * Normalize documented condition defaults without broadening scenario matches.
+     * Callers handle null filters separately to preserve page-load semantics.
+     */
+    private static Map<String, Object> normalize(Map<String, Object> filter) {
+        if (!filter.keySet().equals(Set.of(CONDITION))) {
+            return filter;
         }
-        if(!(condition.get("concept") instanceof String concept) || status==null) return filter;
-        Object relationship=condition.containsKey("relationship")?condition.get("relationship"):"ONESELF";
-        if(!(relationship instanceof String relation)) return filter;
-        return Map.of("condition",Map.of("concept",concept,"status",status,"relationship",relation));
+
+        if (!(filter.get(CONDITION) instanceof Map<?, ?> condition)) {
+            return filter;
+        }
+
+        if (!CONDITION_FIELDS.containsAll(condition.keySet())) {
+            return filter;
+        }
+
+        Object concept = condition.get(CONCEPT);
+        Object relationship = condition.containsKey(RELATIONSHIP)
+                ? condition.get(RELATIONSHIP)
+                : "ONESELF";
+
+        if (!(concept instanceof String) || !(relationship instanceof String)) {
+            return filter;
+        }
+
+        Object status = resolveStatus(condition);
+        if (status == null) {
+            return filter;
+        }
+
+        return Map.of(
+                CONDITION,
+                Map.of(
+                        CONCEPT, concept,
+                        STATUS, status,
+                        RELATIONSHIP, relationship
+                )
+        );
+    }
+
+    private static Object resolveStatus(Map<?, ?> condition) {
+        Object selection = condition.get(SELECTION);
+        Object status = condition.get(STATUS);
+
+        if (selection == null) {
+            return status;
+        }
+
+        String selectedStatus;
+        if ("INCLUDE".equals(selection)) {
+            selectedStatus = "PRESENT";
+        } else if ("EXCLUDE".equals(selection)) {
+            selectedStatus = "ABSENT";
+        } else {
+            return null;
+        }
+
+        if (status != null && !selectedStatus.equals(status)) {
+            throw new ApiException(
+                    BAD_USER_INPUT,
+                    "selection and status disagree."
+            );
+        }
+
+        return selectedStatus;
     }
 
 }

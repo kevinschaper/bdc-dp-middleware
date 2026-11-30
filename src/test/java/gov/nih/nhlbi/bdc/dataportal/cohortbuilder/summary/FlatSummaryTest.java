@@ -29,7 +29,17 @@ class FlatSummaryTest {
         var included=service.summary(Map.of("condition",Map.of("concept","MONDO:0005148","selection","INCLUDE")),null);
         assertThat(included.studies()).extracting(v -> v.participant_count().intValueExact()).containsExactly(90,80);
         assertThat(service.summary(Map.of("condition",Map.of("concept","MONDO:0005148","status","PRESENT","relationship","ONESELF")),List.of())).isEqualTo(included);
-        assertThatThrownBy(()->service.summary(Map.of("condition",Map.of("concept","MONDO:0005148","selection","INCLUDE","status","ABSENT")),null)).isInstanceOf(ApiException.class);
+        Map<String, Object> conflictingFilter = Map.of(
+                "condition",
+                Map.of(
+                        "concept", "MONDO:0005148",
+                        "selection", "INCLUDE",
+                        "status", "ABSENT"
+                )
+        );
+
+        assertThatThrownBy(() -> service.summary(conflictingFilter, null))
+                .isInstanceOf(ApiException.class);
         for(var study:included.studies()) {
             for(var demographic:study.demographics()) {
                 assertThat(demographic.participant_count()).isEqualTo(study.participant_count());
