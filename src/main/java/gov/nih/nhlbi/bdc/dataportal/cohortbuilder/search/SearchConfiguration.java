@@ -9,8 +9,4 @@ import org.springframework.context.annotation.Configuration;
 public class SearchConfiguration {
     @Bean public ElasticsearchTransport elasticsearchTransport(SearchProperties properties) { return new ElasticsearchTransport(properties); }
 
-    @Bean
-    public MetadataSearch metadataSearch(ElasticsearchTransport transport) {
-        return new ElasticsearchMetadataSearch(transport);
-    }
 }

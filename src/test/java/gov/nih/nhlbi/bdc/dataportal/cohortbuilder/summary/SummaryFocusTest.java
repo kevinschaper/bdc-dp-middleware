@@ -60,7 +60,7 @@ class SummaryFocusTest {
         var result = mapper.map(body, List.of(), List.of("ATC:C03"));
         assertThat(result.studies().getFirst().participant_count().intValue()).isEqualTo(5);
         assertThat(result.studies().getFirst().conditions()).isEmpty();
-        assertThat(result.terms()).extracting(SummaryModels.SummaryTerm::curie).contains("ATC:C03");
+        assertThat(result.terms()).extracting(SummaryRows.SummaryTerm::curie).contains("ATC:C03");
         write("focused-empty.json", result);
     }
 
@@ -88,6 +88,6 @@ class SummaryFocusTest {
 
     private void write(String name, Object value) throws Exception {
         Files.createDirectories(Path.of("target/summary-contract"));
-        Files.writeString(Path.of("target/summary-contract", name), json.writeValueAsString(value));
+        Files.writeString(Path.of("target/summary-contract", name), json.writeValueAsString(ClassFirstSummary.from((SummaryRows.SummaryResponse) value)));
     }
 }

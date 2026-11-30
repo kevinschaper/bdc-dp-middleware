@@ -10,13 +10,13 @@ class SchemaValidationTests(unittest.TestCase):
     def setUpClass(cls):
         cls.summary = validator(ROOT / 'schema/summary.yaml', 'SummaryResponse')
     def test_summary_required_values_and_unknown_fields(self):
-        valid = {'release': 'test-release', 'min_count': 1, 'studies': []}
+        valid = {'release': 'test-release', 'min_count': 1, 'summary': {}, 'studies': []}
         self.assertTrue(self.summary.is_valid(valid))
         self.assertFalse(self.summary.is_valid(dict(valid, totalHits=42)))
         self.assertFalse(self.summary.is_valid(dict(valid, min_count=0)))
         self.assertFalse(self.summary.is_valid({'min_count': 1}))
     def test_filter_extensions_are_not_in_the_active_contract(self):
-        value = {'release': 'test-release', 'min_count': 1, 'filter': []}
+        value = {'release': 'test-release', 'min_count': 1, 'summary': {}, 'filter': []}
         self.assertTrue(self.summary.is_valid(value))
         self.assertFalse(self.summary.is_valid(dict(value, filter_expression={'operator': 'OR'})))
         for removed in ['SummaryCriterion', 'SummaryFilter', 'SelectionStatusEnum', 'SummaryOperatorEnum']:
@@ -26,10 +26,10 @@ class SchemaValidationTests(unittest.TestCase):
             validator(ROOT / 'schema/summary.yaml', 'MadeUpRoot')
 
     def test_focus_replaces_seed_in_serialized_contract(self):
-        valid = {'release': 'test-release', 'min_count': 1, 'focus': ['MONDO:0005148'], 'studies': []}
+        valid = {'release': 'test-release', 'min_count': 1, 'summary': {}, 'focus': ['MONDO:0005148'], 'studies': []}
         self.assertTrue(self.summary.is_valid(valid))
         self.assertFalse(self.summary.is_valid(dict(valid, focus='MONDO:0005148')))
-        self.assertFalse(self.summary.is_valid(dict(valid, seed='MONDO:0005148')))
+        self.assertTrue(self.summary.is_valid(dict(valid, seed='diabetes')))
 
     def test_nested_invalid_fields_and_enums(self):
         valid = json.loads((ROOT / 'src/test/resources/summary/contracts/page-load.json').read_text())
@@ -37,7 +37,7 @@ class SchemaValidationTests(unittest.TestCase):
         for location, key, value in [
             (('studies', 0), 'unexpected_field', True),
             (('studies', 0), 'participant_count', 'not-a-number'),
-            (('studies', 0, 'conditions', 0, 'values', 0), 'condition_status', 'INVALID_STATUS'),
+            (('summary', 'conditions', 0, 'values', 0), 'condition_status', 'INVALID_STATUS'),
         ]:
             bad = copy.deepcopy(valid)
             node = bad
@@ -48,7 +48,7 @@ class SchemaValidationTests(unittest.TestCase):
     def test_inherited_status_values_are_accepted(self):
         valid = json.loads((ROOT / 'src/test/resources/summary/contracts/page-load.json').read_text())
         for status in ['PRESENT', 'ABSENT', 'UNKNOWN', 'HISTORICAL']:
-            valid['studies'][0]['conditions'][0]['values'][0]['condition_status'] = status
+            valid['summary']['conditions'][0]['values'][0]['condition_status'] = status
             self.assertTrue(self.summary.is_valid(valid), status)
 
     def test_generated_outputs_are_required(self):

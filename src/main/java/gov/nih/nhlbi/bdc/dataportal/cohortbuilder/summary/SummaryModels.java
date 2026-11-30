@@ -3,6 +3,7 @@ package gov.nih.nhlbi.bdc.dataportal.cohortbuilder.summary;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.List;
+import java.util.Map;
 
 public final class SummaryModels {
     private SummaryModels() {}
@@ -13,14 +14,17 @@ public final class SummaryModels {
             List<String> focus,
             List<String> filter,
             BigInteger min_count,
-            List<SummaryTerm> terms,
+            Map<String, SummaryTerm> terms,
             List<TermRelation> relations,
             List<ResearchStudy> research_studies,
-            List<StudySummary> studies) {
+            List<StudySummary> studies,
+            SummaryFacets summary,
+            BigInteger suppressed_study_count,
+            String seed) {
         public SummaryResponse {
             focus = focus == null ? List.of() : List.copyOf(focus);
             filter = filter == null ? List.of() : List.copyOf(filter);
-            terms = terms == null ? List.of() : List.copyOf(terms);
+            terms = terms == null ? Map.of() : Map.copyOf(terms);
             relations = relations == null ? List.of() : List.copyOf(relations);
             research_studies = research_studies == null ? List.of() : List.copyOf(research_studies);
             studies = studies == null ? List.of() : List.copyOf(studies);
@@ -59,30 +63,23 @@ public final class SummaryModels {
     }
 
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-    public record StudySummary(
-            String research_study,
-            BigInteger participant_count,
+    public record StudySummary(String research_study, BigInteger participant_count, String name) {}
+    public record StudyContribution(String research_study, BigInteger participant_count) {}
+
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    public record SummaryFacets(
             List<ParticipantSummary> participants,
             List<DemographySummary> demographics,
             List<ConditionSummary> conditions,
             List<ProcedureSummary> procedures,
             List<DrugExposureSummary> drug_exposures,
-            List<MeasurementObservationSummary> measurements) {
-        public StudySummary {
-            participants = participants == null ? List.of() : List.copyOf(participants);
-            demographics = demographics == null ? List.of() : List.copyOf(demographics);
-            conditions = conditions == null ? List.of() : List.copyOf(conditions);
-            procedures = procedures == null ? List.of() : List.copyOf(procedures);
-            drug_exposures = drug_exposures == null ? List.of() : List.copyOf(drug_exposures);
-            measurements = measurements == null ? List.of() : List.copyOf(measurements);
-        }
-    }
+            List<MeasurementObservationSummary> measurements) {}
 
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     public record ParticipantSummary(
             String id,
             String summarized_slot,
-            BigInteger participant_count,
+            List<StudyContribution> studies,
             BigInteger record_count,
             BigDecimal bin_low,
             BigDecimal bin_high,
@@ -97,7 +94,7 @@ public final class SummaryModels {
     public record DemographySummary(
             String id,
             String summarized_slot,
-            BigInteger participant_count,
+            List<StudyContribution> studies,
             BigInteger record_count,
             String sex,
             List<String> race,
@@ -115,7 +112,7 @@ public final class SummaryModels {
             String condition_concept,
             String condition_status,
             String relationship_to_participant,
-            BigInteger participant_count,
+            List<StudyContribution> studies,
             BigInteger record_count,
             List<ConditionSummary> values) {
         public ConditionSummary {
@@ -128,7 +125,7 @@ public final class SummaryModels {
             String id,
             String procedure_concept,
             String procedure_status,
-            BigInteger participant_count,
+            List<StudyContribution> studies,
             BigInteger record_count,
             List<ProcedureSummary> values) {
         public ProcedureSummary {
@@ -140,7 +137,7 @@ public final class SummaryModels {
     public record DrugExposureSummary(
             String id,
             String drug_concept,
-            BigInteger participant_count,
+            List<StudyContribution> studies,
             BigInteger record_count,
             List<DrugExposureSummary> values) {
         public DrugExposureSummary {
@@ -152,7 +149,7 @@ public final class SummaryModels {
     public record MeasurementObservationSummary(
             String id,
             String observation_type,
-            BigInteger participant_count,
+            List<StudyContribution> studies,
             BigInteger record_count,
             BigDecimal bin_low,
             BigDecimal bin_high,

@@ -6,7 +6,7 @@ import java.util.*;
 import tools.jackson.databind.JsonNode;
 import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.shared.ApiException;
 import static gov.nih.nhlbi.bdc.dataportal.cohortbuilder.shared.ApiException.Code.UPSTREAM_INVALID_RESPONSE;
-import static gov.nih.nhlbi.bdc.dataportal.cohortbuilder.summary.SummaryModels.*;
+import static gov.nih.nhlbi.bdc.dataportal.cohortbuilder.summary.SummaryRows.*;
 
 /** Maps counts, never adds them. Suppression is applied to every returned count. */
 final class SummaryResponseMapper {
@@ -24,7 +24,7 @@ final class SummaryResponseMapper {
     }
     SummaryResponse map(JsonNode body, List<String> requiredIds, List<String> focus) {
         if (count(body.at("/aggregations/missing_study/doc_count")).signum() != 0)
-            throw invalid("Participants without member_of_research_study.id cannot be represented in the study-first summary. Repair study associations and reindex.");
+            throw invalid("Participants without member_of_research_study.id cannot be represented in the summary. Repair study associations and reindex.");
         BigInteger matchingParticipants = count(body.at("/hits/total/value"));
         List<StudySummary> studies = new ArrayList<>();
         Set<String> terms = new TreeSet<>(focus); // Requested terms resolve even when absent or suppressed; no count is inferred.

@@ -53,13 +53,13 @@ class SummaryGraphQlTest {
             var http=HttpClient.newHttpClient()) {
             int port= Objects.requireNonNull(((WebServerApplicationContext) app).getWebServer()).getPort();
             String path=app.getEnvironment().getRequiredProperty("spring.graphql.http.path");
-            var result=call(http,port,path,json,"{ summary { seed release min_count studies { research_study participant_count conditions { participant_count relationship_to_participant } } } }");
+            var result=call(http,port,path,json,"{ summary { seed release min_count studies { research_study participant_count } summary { conditions { studies { research_study participant_count } relationship_to_participant } } } }");
             assertThat(result.has("errors")).as(result.toString()).isFalse();
             assertThat(result.at("/data/summary/seed").isNull()).isTrue();
             assertThat(result.at("/data/summary/studies/0/participant_count").asInt()).isEqualTo(5);
             assertThat(captured.get().at("/query/match_all").isObject()).isTrue();
 
-            result=call(http,port,path,json,"{ summary(focus: [\"MONDO:0005148\"]) { focus seed terms { curie } studies { participant_count conditions { condition_concept } } } }");
+            result=call(http,port,path,json,"{ summary(focus: [\"MONDO:0005148\"]) { focus seed terms studies { participant_count } summary { conditions { condition_concept studies { research_study participant_count } } } } }");
             assertThat(result.has("errors")).as(result.toString()).isFalse();
             assertThat(result.at("/data/summary/focus/0").asString()).isEqualTo("MONDO:0005148");
             assertThat(result.at("/data/summary/seed").isNull()).isTrue();
@@ -76,6 +76,12 @@ class SummaryGraphQlTest {
                     "{ summary(selection: {operator: OR}) { release } }")) {
                 result=call(http,port,path,json,unsupported);
                 assertThat(result.has("errors")).isTrue();
+            }
+            for (String removed : List.of("pageLoadSnapshot", "searchConditions", "searchProbe")) {
+                captured.set(null);
+                result=call(http,port,path,json,"{ " + removed + " { __typename } }");
+                assertThat(result.has("errors")).isTrue();
+                assertThat(captured.get()).isNull();
             }
             captured.set(null);
             result=call(http,port,path,json,"{ summaryJson }");
