@@ -8,7 +8,7 @@ decided before it is applied.
 
 ## How querying works without it
 
-Stage 5 of the cohort builder (signed-in breakdowns, and counts for approved
+Stage 5 of the cohort builder (authenticated breakdowns, and exact breakdowns for authorized
 researchers) runs on the refined cohort. Each stage 5 request materializes it
 for that request only:
 

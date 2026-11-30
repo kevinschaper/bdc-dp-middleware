@@ -2,7 +2,7 @@
 -- FUTURE ADDITION, NOT DEPLOYED: provisioning in bdc_dp_metadata
 --
 -- The provisioning service shares participant-level data from a materialized
--- cohort with an approved researcher. The portal currently supports querying
+-- cohort with an authorized researcher. The portal currently supports querying
 -- only, so none of this is deployed. When provisioning is ready, run this file
 -- in bdc_dp_metadata after metadata.sql, as deploy_migrations acting as
 -- bdc_dp_owner, and add the provisioning role to the server (see README.md).

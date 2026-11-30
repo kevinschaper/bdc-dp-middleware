@@ -177,12 +177,12 @@ CREATE INDEX entitlement_expiry_idx ON access.entitlement (expires_at);
 
 -- Public queries have no user: a public row is identified by client_key instead of an account.
 -- The CHECK keeps the two apart, so a row naming an account cannot be written as public and a
--- signed-in or approved row cannot omit its account.
+-- authenticated or authorized row cannot omit its account.
 CREATE TABLE access.query_ledger (                 -- budgets, overlap checks and audit
   id               bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   ras_subject      text REFERENCES access.account, -- NULL for public requests
   client_key       text,                           -- hashed network address, public tier only
-  tier             text        NOT NULL CHECK (tier IN ('public', 'signed_in', 'approved')),
+  tier             text        NOT NULL CHECK (tier IN ('public', 'authenticated', 'authorized')),
   stage            smallint,
   policy_version   integer     NOT NULL,           -- disclosure policy the response was shaped under
   release          text        NOT NULL,
@@ -243,7 +243,7 @@ GRANT SELECT ON access.entitlement TO api_counting;
 GRANT SELECT, INSERT ON access.query_ledger TO api_search, api_counting;
 -- The public summary app records its own queries. It may insert every column except
 -- ras_subject, so with the table's CHECK it can write only public rows (no account, a
--- client_key). It gets no SELECT: it cannot read signed-in or approved history. If public
+-- client_key). It gets no SELECT: it cannot read authenticated or authorized history. If public
 -- budgets are adopted, give it a SECURITY DEFINER function that sums budget_cost for one
 -- client_key, rather than SELECT on the table.
 GRANT INSERT (client_key, tier, stage, policy_version, release, expression_hash, result_hash,

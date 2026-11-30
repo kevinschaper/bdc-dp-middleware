@@ -6,8 +6,9 @@ Two Postgres databases on one Azure Database for PostgreSQL server support the
 BDC Data Portal Cohort Builder. Every account that connects is an Entra
 identity; no role has a password.
 
-These files support querying only: term search, public and signed-in
-summaries, and counts for approved researchers. Participant-level access
+These files support querying only: term search, summaries for the public
+and authenticated tiers, and exact counts for the authorized tier. Tier names
+follow the disclosure policy (study-palette `policy/disclosure-policy.yaml`). Participant-level access
 (provisioning), Azure AI Search (the document generator) and stored cohorts
 are future additions, kept apart in [`future/`](future/README.md) and not
 deployed.
@@ -79,6 +80,8 @@ below-threshold studies counted. Because every row is known at build time, the
 job withholds any pair of rows whose difference would fall below `min_count`
 before the release is activated. `api_public` reads this table and nothing
 else in `bdc_dp_hm_index`, so it never sees an exact count or a participant.
+The disclosure policy serves public stages 2–3 and authenticated stage 2 from
+it.
 
 ### Ownership
 
@@ -129,10 +132,16 @@ holds no privileges of its own (`NOINHERIT`). Each connection pool runs
 `SET ROLE` to one of `api_search`, `api_counting` or `api_public` when a
 connection opens, and sets that role's statement timeout; from then on,
 Postgres enforces that role's grants. Which pool a request uses is decided by
-the caller's tier, from the RAS token or its absence, never by the request.
+the caller's tier and the cohort-builder stage, as the disclosure policy
+assigns them (each stage of each tier names its `pool`), never by the request.
+The tier comes from the RAS token or its absence. The pool is not the tier:
+for example, stage 2 runs as `api_public` for the public and authenticated
+tiers, reading the fixed public table, but as `api_counting` for the
+authorized tier, which needs entitlements and eligibility for exact scope.
+Stage 1 runs as `api_search` for every tier.
 
-This keeps the database separation between search, public and authenticated
-queries with one credential instead of three. The trade-off: a SQL injection
+This keeps the database separation between search, fixed public summaries
+and live counting with one credential instead of three. The trade-off: a SQL injection
 flaw in middleware code could switch a connection to another of the three
 roles, so every query must be parameterized. The clearinghouse keeps its own
 app registration and is never reachable from the middleware's credential; so
@@ -163,7 +172,7 @@ full contract for what that table may hold.
 
 ### Stage 5 cohorts
 
-Stage 5 (signed-in breakdowns, and counts for approved researchers) runs on
+Stage 5 (authenticated breakdowns, and exact breakdowns for authorized users) runs on
 the refined cohort, but cohorts are not stored. Each stage 5 request evaluates
 the cohort expression once into a `CREATE TEMPORARY TABLE ... ON COMMIT DROP`
 table, computes the whole response from it in the same transaction, and
@@ -185,7 +194,7 @@ and runs through `SECURITY DEFINER` functions; see
 `access.query_ledger` records every answered query, for budgets, overlap
 checks and audit. A public query has no user, so a public row names no account
 and is identified by `client_key`, a hashed network address. Every
-signed-in or approved row names the caller's account and has no `client_key`.
+authenticated or authorized row names the caller's account and has no `client_key`.
 A `CHECK` constraint enforces this. `api_public` may insert every column except
 `ras_subject`, so it can record only public queries, and it cannot read the
 ledger.

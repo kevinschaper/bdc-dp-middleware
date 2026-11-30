@@ -413,13 +413,13 @@ classes:
               value_presence: ABSENT
             client_key:
               required: true
-      - description: A signed-in or approved query names the caller's account and has no client_key.
+      - description: An authenticated or authorized query names the caller's account and has no client_key.
         preconditions:
           slot_conditions:
             tier:
               any_of:
-                - equals_string: signed_in
-                - equals_string: approved
+                - equals_string: authenticated
+                - equals_string: authorized
         postconditions:
           slot_conditions:
             ras_subject:

@@ -312,7 +312,7 @@ GRANT SELECT (release, ordinal, research_study_id, consent_group) ON hm.particip
 REVOKE ALL ON ALL TABLES IN SCHEMA hm FROM api_public;
 GRANT SELECT ON hm.public_summary TO api_public;
 
--- Stage 5 (signed-in breakdowns and approved counts) materializes the refined cohort for
+-- Stage 5 (authenticated breakdowns and authorized exact breakdowns) materializes the refined cohort for
 -- one request only: api_counting evaluates the cohort expression once into
 --   CREATE TEMPORARY TABLE ... ON COMMIT DROP
 -- computes every facet and study contribution of the response from it in the same

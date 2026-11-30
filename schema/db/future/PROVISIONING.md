@@ -2,7 +2,7 @@
 
 # AI Generated - has not been curated by a human yet!!!
 
-Provisioning gives an approved researcher access to participant-level data
+Provisioning gives an authorized researcher access to participant-level data
 through a share. It is not deployed; the portal currently supports querying
 only. This document describes how the provisioning pieces in this folder are
 meant to work, so that whoever builds the provisioning service, or decides

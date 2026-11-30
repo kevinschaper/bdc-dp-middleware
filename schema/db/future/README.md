@@ -9,7 +9,7 @@ a separate implementation:
 
 - **Persisted cohorts** store a cohort beyond one request. Querying
   materializes each cohort in a transaction-scoped temporary table instead.
-- **Provisioning** shares participant-level data with an approved researcher.
+- **Provisioning** shares participant-level data with an authorized researcher.
 - **The document generator** builds search documents from the catalog for
   Azure AI Search. It is needed only if Azure AI Search is kept.
 
