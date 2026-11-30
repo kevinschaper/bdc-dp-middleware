@@ -4,12 +4,12 @@ scalar Count
 scalar Decimal
 
 extend type Query {
-  """Fixed synthetic YAML scenarios. Omit filter and focus for the page-load example. Unsupported selections return BAD_USER_INPUT."""
+  """Fixed synthetic YAML scenarios. Omit filter and focus for the page-load example. Unmatched selections return null (no packaged example), not zero participants."""
   summary(filter: SummaryFilterInput, focus: [ID!]): SummaryResponse
 }
 
-"""Request shape retained for API compatibility. Only the exact summaryId scenarios
-in the packaged manifest are available. Condition and AND/OR requests are rejected.
+"""Request shape retained for API compatibility. Only scenarios registered in the packaged manifest are available.
+Condition defaults are normalized; unregistered conditions and AND/OR requests return null.
 """
 input SummaryFilterInput {
   condition: SummaryConditionInput

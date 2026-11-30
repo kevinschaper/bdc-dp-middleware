@@ -12,5 +12,19 @@
       "MONDO:0005148"
     ],
     "file": "SYNTHETIC.SummaryResponse-t2d.yaml"
+  },
+  {
+    "filter": {
+      "condition": {
+        "concept": "MONDO:0005148",
+        "selection": "INCLUDE",
+        "relationship": "ONESELF"
+      }
+    },
+    "focus": [],
+    "file": "SYNTHETIC.SummaryResponse-t2d-include.yaml",
+    "responseFilter": [
+      "urn:bdc:summary:Y29uZGl0aW9ufE1PTkRPOjAwMDUxNDh8T05FU0VMRnxQUkVTRU5U"
+    ]
   }
 ]

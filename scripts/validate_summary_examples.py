@@ -11,9 +11,11 @@ def main():
     for scenario in scenarios:
         response = validate_file(check, directory / scenario['file'])
         assert response.get('focus', []) == scenario['focus'], 'Scenario focus mismatch'
-        expected = [] if scenario['filter'] is None else [scenario['filter']['summaryId']]
+        expected = scenario.get('responseFilter')
+        if expected is None:
+            expected = [] if scenario['filter'] is None else [scenario['filter']['summaryId']]
         assert response.get('filter', []) == expected, 'Scenario filter mismatch'
-    for name in ['page-load', 't2d']:
+    for name in ['page-load', 't2d', 't2d-include']:
         path = ROOT / 'target/summary-contract' / (name + '.json')
         if not path.exists():
             raise SystemExit('Run Maven tests first: missing ' + str(path))

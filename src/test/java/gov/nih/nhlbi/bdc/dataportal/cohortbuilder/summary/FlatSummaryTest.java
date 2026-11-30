@@ -14,7 +14,7 @@ import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.shared.ApiException;
 import static org.assertj.core.api.Assertions.*;
 
 class FlatSummaryTest {
-    @Test void loadsOnlyExactScenariosAndProducesContractEvidence() throws Exception {
+    @Test void loadsMatchingScenariosAndProducesContractEvidence() throws Exception {
         var service=new SummaryService(new ClassPathResource("summary/scenarios.json"));
         var page=service.summary(null,null);
         assertThat(page.release()).isEqualTo("example-release");
@@ -26,17 +26,28 @@ class FlatSummaryTest {
         var t2d=service.summary(Map.of("summaryId","palette:measurement/FAST_GLUC_BLD"),List.of("MONDO:0005148"));
         assertThat(t2d.studies()).hasSize(2);
         assertThat(t2d.studies().getFirst().participant_count()).isEqualTo(480);
+        var included=service.summary(Map.of("condition",Map.of("concept","MONDO:0005148","selection","INCLUDE")),null);
+        assertThat(included.studies()).extracting(v -> v.participant_count().intValueExact()).containsExactly(90,80);
+        assertThat(service.summary(Map.of("condition",Map.of("concept","MONDO:0005148","status","PRESENT","relationship","ONESELF")),List.of())).isEqualTo(included);
+        assertThatThrownBy(()->service.summary(Map.of("condition",Map.of("concept","MONDO:0005148","selection","INCLUDE","status","ABSENT")),null)).isInstanceOf(ApiException.class);
+        for(var study:included.studies()) {
+            for(var demographic:study.demographics()) {
+                assertThat(demographic.participant_count()).isEqualTo(study.participant_count());
+                assertThat(demographic.values().stream().mapToInt(v->v.participant_count().intValueExact()).sum()).isEqualTo(study.participant_count().intValueExact());
+            }
+        }
         var json=JsonMapper.builder().build();
         var dir=Path.of("target/summary-contract");Files.createDirectories(dir);
         Files.writeString(dir.resolve("page-load.json"),json.writeValueAsString(page));
         Files.writeString(dir.resolve("t2d.json"),json.writeValueAsString(t2d));
+        Files.writeString(dir.resolve("t2d-include.json"),json.writeValueAsString(included));
         assertThat(json.readTree(json.writeValueAsString(t2d)).has("records")).isFalse();
         for(var filter:List.of(Map.<String,Object>of(),Map.<String,Object>of("and",List.of()),
-                Map.<String,Object>of("condition",Map.of("concept","MONDO:0005148","selection","INCLUDE"))))
-            assertThatThrownBy(()->service.summary(filter,null)).isInstanceOf(ApiException.class);
-        assertThatThrownBy(()->service.summary(null,List.of("MONDO:0005148"))).isInstanceOf(ApiException.class);
+                Map.<String,Object>of("condition",Map.of("concept","MONDO:0005148","selection","EXCLUDE"))))
+            assertThat(service.summary(filter,null)).isNull();
+        assertThat(service.summary(null,List.of("MONDO:0005148"))).isNull();
     }
-    @Test void servesSummaryWithoutBackendAndRejectsUnsupportedFilters() throws Exception {
+    @Test void servesSummaryWithoutBackendAndReturnsNullForUnmatchedFilters() throws Exception {
         try(var app=SpringApplication.run(BdcDpCohortBuilderApplication.class,"--server.port=0");
             var http=HttpClient.newHttpClient()) {
             int port=((WebServerApplicationContext)app).getWebServer().getPort();
@@ -47,8 +58,22 @@ class FlatSummaryTest {
                 assertThat(body.has("errors")).as(body.toString()).isFalse();
                 assertThat(body.at("/data/summary/release").asText()).isEqualTo("example-release");
             }
-            var failure=call(http,json,port,"{ summary(filter:{condition:{concept:\"MONDO:0005148\",selection:INCLUDE}}) { release } }");
-            assertThat(failure.at("/errors/0/extensions/code").asText()).isEqualTo("BAD_USER_INPUT");
+            var failure=call(http,json,port,"{ summary(filter:{condition:{concept:\"MONDO:0005148\",selection:EXCLUDE}}) { release } }");
+            assertThat(failure.has("errors")).as(failure.toString()).isFalse();
+            assertThat(failure.at("/data/summary").isNull()).isTrue();
+            var included=call(http,json,port,Map.of(
+                    "query","query GetSummary($filter: SummaryFilterInput) { summary(filter:$filter) { studies { research_study participant_count demographics { id summarized_slot participant_count values { id participant_count sex race ethnicity } } } } }",
+                    "variables",Map.of("filter",Map.of("condition",Map.of("concept","MONDO:0005148","selection","INCLUDE")))));
+            assertThat(included.has("errors")).as(included.toString()).isFalse();
+            assertThat(included.at("/data/summary/studies/0/participant_count").asInt()).isEqualTo(90);
+            assertThat(included.at("/data/summary/studies/1/participant_count").asInt()).isEqualTo(80);
+            for(String filter:List.of(
+                    "{condition:{concept:\"HP:0000822\",selection:INCLUDE}}",
+                    "{and:[{condition:{concept:\"MONDO:0005148\",selection:INCLUDE}}]}")) {
+                var unsupported=call(http,json,port,"{ summary(filter:"+filter+") { release } }");
+                assertThat(unsupported.has("errors")).as(unsupported.toString()).isFalse();
+                assertThat(unsupported.at("/data/summary").isNull()).isTrue();
+            }
             for(String removed:List.of("searchProbe","searchConditions","pageLoadSnapshot"))
                 assertThat(call(http,json,port,"{ "+removed+" { __typename } }").has("errors")).isTrue();
             assertThat(app.containsBean("elasticsearchTransport")).isFalse();
@@ -59,9 +84,12 @@ class FlatSummaryTest {
         }
     }
     private com.fasterxml.jackson.databind.JsonNode call(HttpClient http,JsonMapper json,int port,String query) throws Exception {
+        return call(http,json,port,Map.of("query",query));
+    }
+    private com.fasterxml.jackson.databind.JsonNode call(HttpClient http,JsonMapper json,int port,Map<String,Object> payload) throws Exception {
         var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/cb/open/query"))
                 .header("Content-Type","application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of("query",query)))).build();
+                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload))).build();
         var response=http.send(request,HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         return json.readTree(response.body());
