@@ -28,7 +28,7 @@ class SummaryServiceTest {
         assertThat(condition.record_count()).isNull();
         assertThat(result.studies().getFirst().demographics().get(1).participant_count()).isEqualTo(BigInteger.valueOf(4));
         Files.createDirectories(Path.of("target/summary-contract"));
-        Files.writeString(Path.of("target/summary-contract/page-load.json"),json.writeValueAsString(result));
+        Files.writeString(Path.of("target/summary-contract/page-load.json"),json.writeValueAsString(ClassFirstSummary.from(result)));
     }
     @Test void filteredResponsePreservesMandatoryIdsInExistingContract() throws Exception {
         var ids = SummaryFilterCompiler.compile(java.util.Map.of("summaryId",
@@ -36,12 +36,12 @@ class SummaryServiceTest {
         var result = new SummaryResponseMapper(new SummaryProperties("test-release",1)).map(fixture(),ids);
         assertThat(result.filter()).isEqualTo(ids);
         Files.createDirectories(Path.of("target/summary-contract"));
-        Files.writeString(Path.of("target/summary-contract/filtered.json"),json.writeValueAsString(result));
+        Files.writeString(Path.of("target/summary-contract/filtered.json"),json.writeValueAsString(ClassFirstSummary.from(result)));
     }
     @Test void suppressesSmallStudiesConceptsAndValues() throws Exception {
         var result = new SummaryResponseMapper(new SummaryProperties("test-release",3)).map(fixture());
         Files.createDirectories(Path.of("target/summary-contract"));
-        Files.writeString(Path.of("target/summary-contract/suppressed.json"),json.writeValueAsString(result));
+        Files.writeString(Path.of("target/summary-contract/suppressed.json"),json.writeValueAsString(ClassFirstSummary.from(result)));
         assertThat(result.studies().getFirst().conditions().getFirst().values()).hasSize(1);
         assertThat(result.studies().getFirst().demographics().getFirst().values()).hasSize(1);
         assertThat(new SummaryResponseMapper(new SummaryProperties("test-release",6)).map(fixture()).studies()).isEmpty();
@@ -70,7 +70,7 @@ class SummaryServiceTest {
         assertThat(result.studies()).isEmpty();
         assertThat(result.research_studies()).isEmpty();
         Files.createDirectories(Path.of("target/summary-contract"));
-        Files.writeString(Path.of("target/summary-contract/empty.json"),json.writeValueAsString(result));
+        Files.writeString(Path.of("target/summary-contract/empty.json"),json.writeValueAsString(ClassFirstSummary.from(result)));
     }
     @Test void aggregationCountsParentsAndRetainsParticipantsWithoutConditions() {
         var request=json.valueToTree(SummaryAggregations.request());

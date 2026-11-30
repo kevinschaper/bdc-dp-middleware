@@ -7,7 +7,9 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.stereotype.Service;
 import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.shared.ApiException;
 import static gov.nih.nhlbi.bdc.dataportal.cohortbuilder.shared.ApiException.Code.*;
-import static gov.nih.nhlbi.bdc.dataportal.cohortbuilder.summary.SummaryModels.*;
+import static gov.nih.nhlbi.bdc.dataportal.cohortbuilder.summary.SummaryRows.*;
+import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.summary.SummaryModels;
+import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.summary.ClassFirstSummary;
 
 @Service
 @EnableConfigurationProperties(PostgresProperties.class)
@@ -20,7 +22,7 @@ public class PostgresSearchService {
             "MIDDLE_EASTERN_OR_NORTH_AFRICAN", "NATIVE_HAWAIIAN_OR_OTHER_PACIFIC_ISLANDER", "UNKNOWN", "WHITE", "MORE_THAN_ONE_RACE");
     public PostgresSearchService(PostgresProperties config) { this.config = config; }
 
-    public SummaryResponse search(Map<String,Object> filter, List<String> requestedFocus) {
+    public SummaryModels.SummaryResponse search(Map<String,Object> filter, List<String> requestedFocus) {
         var selection = PostgresFilter.compile(filter);
         var focus = PostgresFilter.focus(requestedFocus);
         if (!config.enabled()) throw new ApiException(UPSTREAM_UNAVAILABLE, "PostgreSQL search is disabled.");
@@ -37,7 +39,7 @@ public class PostgresSearchService {
                 checkRelease(connection);
                 SummaryResponse response = aggregate(connection, selection, focus);
                 connection.commit();
-                return response;
+                return ClassFirstSummary.from(response);
             } catch (SQLException | RuntimeException failure) {
                 try { connection.rollback(); } catch (SQLException rollback) { failure.addSuppressed(rollback); }
                 throw failure;

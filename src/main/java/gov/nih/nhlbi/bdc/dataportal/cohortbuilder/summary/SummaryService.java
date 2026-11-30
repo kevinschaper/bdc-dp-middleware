@@ -23,6 +23,6 @@ public class SummaryService {
     public SummaryResponse summary(java.util.Map<String,Object> filter, java.util.List<String> focus) {
         var concepts = SummaryFocus.validate(focus);
         var selection = SummaryFilterCompiler.compile(filter);
-        return mapper.map(transport.execute(SummaryAggregations.request(selection.query(), concepts)).body(), selection.requiredIds(), concepts);
+        return ClassFirstSummary.from(mapper.map(transport.execute(SummaryAggregations.request(selection.query(), concepts)).body(), selection.requiredIds(), concepts));
     }
 }

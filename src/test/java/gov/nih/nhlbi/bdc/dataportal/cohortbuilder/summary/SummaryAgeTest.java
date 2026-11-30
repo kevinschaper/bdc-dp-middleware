@@ -17,7 +17,7 @@ class SummaryAgeTest {
             return json.readTree(in);
         }
     }
-    private SummaryModels.SummaryResponse map(JsonNode body,int minimum) {
+    private SummaryRows.SummaryResponse map(JsonNode body,int minimum) {
         return new SummaryResponseMapper(new SummaryProperties("test-age-release",minimum)).map(body);
     }
     private ObjectNode ages(JsonNode body) {
@@ -34,7 +34,7 @@ class SummaryAgeTest {
         assertThat(age.values().getFirst().bin_high()).isEqualByComparingTo("55");
         assertThat(age.values().getFirst().bin_unit()).isEqualTo("a");
         Files.createDirectories(Path.of("target/summary-contract"));
-        Files.writeString(Path.of("target/summary-contract/age.json"),json.writeValueAsString(result));
+        Files.writeString(Path.of("target/summary-contract/age.json"),json.writeValueAsString(ClassFirstSummary.from(result)));
     }
     @Test void appliesThresholdAndPreservesStableIds() throws Exception {
         var all=map(fixture(),1).studies().getFirst().participants().getFirst();

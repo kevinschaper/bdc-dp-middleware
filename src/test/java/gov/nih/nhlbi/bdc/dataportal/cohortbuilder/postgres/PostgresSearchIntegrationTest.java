@@ -6,6 +6,8 @@ import java.net.http.*;
 import java.nio.file.*;
 import java.sql.*;
 import java.util.*;
+
+import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.summary.SummaryModels;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.boot.SpringApplication;
@@ -23,7 +25,10 @@ class PostgresSearchIntegrationTest {
     }
     private static Map<String,Object> a(){return PostgresFilterTest.condition("MONDO:0005044","INCLUDE");}
     private static Map<String,Object> b(){return PostgresFilterTest.condition("HP:0000822","INCLUDE");}
-    private static BigInteger total(SummaryResponse r){return r.studies().stream().map(s->s.participant_count()).reduce(BigInteger.ZERO,BigInteger::add);}
+    private static BigInteger total(SummaryResponse r){return r.studies().stream().map(SummaryModels.StudySummary::participant_count).reduce(BigInteger.ZERO,BigInteger::add);}
+    private static BigInteger contribution(List<gov.nih.nhlbi.bdc.dataportal.cohortbuilder.summary.SummaryModels.StudyContribution> studies, String study) {
+        return studies.stream().filter(s -> s.research_study().equals(study)).findFirst().orElseThrow().participant_count();
+    }
     private void evidence(String name,SummaryResponse response) throws Exception {
         Path dir=Path.of("target/postgres-contract"); Files.createDirectories(dir);
         Files.writeString(dir.resolve(name+".json"),json.writeValueAsString(response));
@@ -59,15 +64,16 @@ class PostgresSearchIntegrationTest {
         var page=service.search(null,null);
         assertThat(total(page)).isEqualTo(6); evidence("page-load",page);
         assertThat(page.studies()).hasSize(2);
-        var first=page.studies().getFirst();
-        assertThat(first.conditions().stream().filter(c->c.condition_concept().equals("MONDO:0005044")).findFirst().orElseThrow().participant_count()).isEqualTo(3);
-        var race=first.demographics().stream().filter(d->d.summarized_slot().equals("race")).findFirst().orElseThrow();
-        assertThat(race.participant_count()).isEqualTo(2);
-        assertThat(race.values().stream().filter(v->v.race().contains("WHITE")).findFirst().orElseThrow().participant_count()).isEqualTo(2);
-        // Baseline-only p6 is not counted as an index-age record. Upper bound p4 is outside all bins.
-        assertThat(first.participants().getFirst().participant_count()).isEqualTo(3);
-        assertThat(first.participants().getFirst().values()).hasSize(2);
-        assertThat(page.studies().get(1).participants().getFirst().participant_count()).isEqualTo(1);
+        String firstStudy = page.studies().getFirst().research_study();
+        var condition = page.summary().conditions().stream().filter(c -> c.condition_concept().equals("MONDO:0005044")).findFirst().orElseThrow();
+        assertThat(contribution(condition.studies(), firstStudy)).isEqualTo(3);
+        var race = page.summary().demographics().stream().filter(d -> d.summarized_slot().equals("race")).findFirst().orElseThrow();
+        assertThat(contribution(race.studies(), firstStudy)).isEqualTo(2);
+        assertThat(contribution(race.values().stream().filter(v -> v.race().contains("WHITE")).findFirst().orElseThrow().studies(), firstStudy)).isEqualTo(2);
+        var age = page.summary().participants().getFirst();
+        assertThat(contribution(age.studies(), firstStudy)).isEqualTo(3);
+        assertThat(contribution(age.studies(), page.studies().get(1).research_study())).isEqualTo(1);
+        assertThat(page.summary().measurements()).isNull();
         var single=service.search(a(),null);
         assertThat(total(single)).isEqualTo(3); evidence("single-term",single);
         var both=service.search(Map.of("and",List.of(a(),b())),null);
@@ -83,7 +89,7 @@ class PostgresSearchIntegrationTest {
         assertThat(total(service.search(Map.of("summaryId",PostgresFilter.id("demography","race","WHITE")),null))).isEqualTo(3);
         var focused=service.search(null,List.of("MONDO:0005044"));
         assertThat(total(focused)).isEqualTo(6); evidence("focused",focused);
-        assertThat(focused.studies().getFirst().conditions()).hasSize(1);
+        assertThat(focused.summary().conditions()).hasSize(1);
         var empty=service.search(PostgresFilterTest.condition("ATC:C03","INCLUDE"),null);
         assertThat(empty.studies()).isEmpty(); evidence("empty",empty);
         assertThat(service.search(PostgresFilterTest.condition("X:x');--","INCLUDE"),null).studies()).isEmpty();
@@ -106,7 +112,7 @@ class PostgresSearchIntegrationTest {
             var http=HttpClient.newHttpClient()) {
             int port=((WebServerApplicationContext)app).getWebServer().getPort();
             String path=app.getEnvironment().getRequiredProperty("spring.graphql.http.path");
-            var body=Map.of("query","query($filter:SummaryFilterInput){search(filter:$filter){release focus min_count filter studies{research_study participant_count conditions{id participant_count values{condition_status participant_count}}}}}","variables",Map.of("filter",a()));
+            var body=Map.of("query","query($filter:SummaryFilterInput){search(filter:$filter){release focus min_count filter studies{research_study participant_count} summary{conditions{id studies{research_study participant_count} values{condition_status studies{research_study participant_count}}}}}}","variables",Map.of("filter",a()));
             var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+path)).header("Content-Type","application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
             var response=http.send(request,HttpResponse.BodyHandlers.ofString());

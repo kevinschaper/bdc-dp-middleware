@@ -11,11 +11,38 @@ check = validator(ROOT / 'schema/summary.yaml', 'SummaryResponse')
 for name in sorted(required):
     validate_file(check, directory / (name + '.json'))
 
-# Only the schema response model may be shared with the Elasticsearch summary package.
-source = ROOT / 'src/main/java/gov/nih/nhlbi/bdc/dataportal/cohortbuilder/postgres'
-for path in source.glob('*.java'):
-    for line in path.read_text(encoding='utf-8').splitlines():
-        if line.startswith('import ') and 'cohortbuilder.' in line:
-            if '.search.' in line or ('.summary.' in line and '.SummaryModels.' not in line):
-                raise SystemExit(f'Unexpected backend coupling: {path.name}: {line}')
-print('PASS PostgreSQL response contract and backend isolation')
+# Allow backend-neutral response models and class-first projection.
+source = ROOT / (
+    "src/main/java/gov/nih/nhlbi/bdc/dataportal/cohortbuilder/postgres"
+)
+
+allowed_summary_types = {
+    "SummaryModels",
+    "SummaryRows",
+    "ClassFirstSummary",
+}
+
+for path in source.glob("*.java"):
+    for line in path.read_text(encoding="utf-8").splitlines():
+        statement = line.strip()
+        if not statement.startswith("import "):
+            continue
+
+        imported = statement.removeprefix("import ").removeprefix("static ")
+        imported = imported.rstrip(";").strip()
+
+        if "cohortbuilder." not in imported:
+            continue
+
+        forbidden = ".search." in imported
+
+        if ".summary." in imported:
+            summary_type = imported.split(".summary.", 1)[1].split(".", 1)[0]
+            forbidden = forbidden or summary_type not in allowed_summary_types
+
+        if forbidden:
+            raise SystemExit(
+                f"Unexpected backend coupling: {path.name}: {statement}"
+            )
+
+print("PASS PostgreSQL response contract and backend isolation")
