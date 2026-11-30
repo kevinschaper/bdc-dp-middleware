@@ -36,17 +36,55 @@ Then open <http://localhost:8080/cb/graphiql>
 The jar can also load files of JSON objects (YAML, JSON, NDJSON) into a PostgreSQL
 `jsonb` table in a database and as a user you name:
 `java -jar target/app.jar load --db.name=DATABASE --db.user=USER <file-or-dir>`. See
-[README-LOAD.md](README-LOAD.md) for options, behavior and troubleshooting.
+[readmes/README-LOAD.md](readmes/README-LOAD.md) for options, behavior and troubleshooting.
+
+## Bootstrap a PostgreSQL server
+
+`java -jar target/app.jar bootstrap --db.name=postgres --db.user=ADMIN` prepares a
+PostgreSQL 16+ server for the schema scripts. It runs the jar's copy of
+[`schema/db/bootstrap.sql`](schema/db/bootstrap.sql), which creates the roles, the
+databases `bdc_dp_metadata` and `bdc_dp_hm_index`, and their grants. It's safe to
+re-run, and it needs no `psql`. `--bootstrap.clean` first drops everything the script
+creates (development servers only). The password comes from `--db.password` or
+`PGPASSWORD`. It takes the same connection options as `load`. See
+[schema/db/README-bootstrap.md](schema/db/README-bootstrap.md#the-jars-bootstrap-command).
 
 ## Set up the database schemas in PostgreSQL
 
-`java -jar target/app.jar setup-db --db.name=DATABASE --db.user=USER SCRIPT...` creates
-the schemas in a new database by running copies of the `schema/db` SQL scripts bundled in
-the jar: `hm` (schema `hm`, for `bdc_dp_hm_index`) and `metadata` (schemas `catalog` and
-`access`, for `bdc_dp_metadata`). It creates the database, and the roles the scripts grant
-to (as `NOLOGIN` placeholders), if they don't exist. On PostgreSQL 10 it runs variants
-of the scripts that 10 supports. A script that fails changes nothing. The command takes the same connection options as `load`. See
-[README-SETUP-DB.md](README-SETUP-DB.md).
+`java -jar target/app.jar setup-db [metadata] [hm]` creates the schemas after
+`bootstrap`. It runs the jar's exact copies of `schema/db/metadata.sql` (in
+`bdc_dp_metadata`) and `schema/db/hm_index.sql` (in `bdc_dp_hm_index`): both by default,
+or the ones named. It connects as `deploy_migrations` by default, which `bootstrap.sql`
+makes act as `bdc_dp_owner`, and does no other setup. A script that fails changes
+nothing. The password comes from `--db.password` or `PGPASSWORD`. See
+[readmes/README-SETUP-DB.md](readmes/README-SETUP-DB.md).
+
+## Number a release's participants
+
+`java -jar target/app.jar parse-participant-ordinal --source.db.name=DATABASE RELEASE`
+fills `RELEASE`'s partition of `hm.participant_ordinal` from the `Participant` objects
+that `load` put in `dp_data.json_object` of the source database. It creates the release's
+`hm` partitions if they're missing, replaces the release's rows in one transaction, and
+numbers participants from 1 by consent group, study and id. It connects to
+`bdc_dp_hm_index` as `rebuild_job` by default. See
+[readmes/README-PARSE-PARTICIPANT-ORDINAL.md](readmes/README-PARSE-PARTICIPANT-ORDINAL.md).
+
+## Fill a release's Condition events
+
+`java -jar target/app.jar parse-condition-event --source.db.name=DATABASE RELEASE`, run
+after `parse-participant-ordinal`, fills `RELEASE`'s `Condition` rows of `hm.event` from
+the loaded `Condition` objects, with each participant's ordinal. It takes the same
+options, replaces only the release's `Condition` rows, writes `N/A` for a missing concept
+or relationship, and skips and logs records with bad values or unknown participants. See
+[readmes/README-PARSE-CONDITION-EVENT.md](readmes/README-PARSE-CONDITION-EVENT.md).
+
+## Fill a release's MeasurementObservation events
+
+`java -jar target/app.jar parse-measurement-observation-event --source.db.name=DATABASE RELEASE`
+does the same for `MeasurementObservation` objects: `observation_type` is the concept,
+`value_quantity`'s `value_decimal` (else `value_integer`), `operator` and `unit` are the
+value, and only the release's `MeasurementObservation` rows are replaced. See
+[readmes/README-PARSE-MEASUREMENT-OBSERVATION-EVENT.md](readmes/README-PARSE-MEASUREMENT-OBSERVATION-EVENT.md).
 
 ## Routing
 

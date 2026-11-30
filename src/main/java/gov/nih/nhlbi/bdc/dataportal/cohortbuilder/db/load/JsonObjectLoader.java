@@ -1,4 +1,4 @@
-package gov.nih.nhlbi.bdc.dataportal.cohortbuilder.load;
+package gov.nih.nhlbi.bdc.dataportal.cohortbuilder.db.load;
 
 import java.io.BufferedInputStream;
 import java.io.IOException;

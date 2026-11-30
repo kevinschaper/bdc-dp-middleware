@@ -5,8 +5,9 @@
 --   psql -v ON_ERROR_STOP=1 -h HOST -U ADMIN -d postgres -f schema/db/bootstrap.sql
 --
 -- ADMIN is a superuser, or a role with CREATEROLE and CREATEDB (on Azure, a member of the
--- Entra administrators group). Needs psql (it uses \gexec and \connect) and PostgreSQL 10+.
--- Safe to re-run: it creates only what is missing and re-applies attributes and grants.
+-- Entra administrators group). Needs psql (it uses \gexec) and PostgreSQL 16+.
+-- Safe to re-run, from any database: it creates only what is missing and re-applies
+-- attributes and grants. It never drops anything; bootstrap-clean.sql does.
 --
 -- After it, the schema scripts run as deploy_migrations, which every session in the two
 -- databases turns into bdc_dp_owner (see the end of this file), so the objects they
@@ -14,7 +15,7 @@
 --
 --   psql -v ON_ERROR_STOP=1 -U deploy_migrations -d bdc_dp_metadata -f schema/db/metadata.sql
 --   psql -v ON_ERROR_STOP=1 -U deploy_migrations -d bdc_dp_hm_index -f schema/db/hm_index.sql
---   (or: java -jar target/app.jar setup-db --db.user=deploy_migrations --db.name=... hm|metadata)
+--   (or both at once, as deploy_migrations: java -jar target/app.jar setup-db)
 --
 -- Login roles are created without passwords. On a plain PostgreSQL server, give the ones
 -- that will log in a password afterwards, e.g. \password deploy_migrations. On Azure,
@@ -25,6 +26,17 @@
 -- =====================================================================
 
 \set ON_ERROR_STOP on
+
+-- PostgreSQL 16 or later: the membership checks below use the SET and INHERIT options
+-- that 16 introduced.
+DO $$
+BEGIN
+  IF pg_catalog.current_setting('server_version_num')::int < 160000 THEN
+    RAISE EXCEPTION 'PostgreSQL 16 or later is required; this server is %',
+      pg_catalog.current_setting('server_version');
+  END IF;
+END
+$$;
 
 -- ---------------------------------------------------------------------
 -- Roles. Role names are the same in every environment.
@@ -65,14 +77,21 @@ ALTER ROLE api_counting  SET statement_timeout = '30s';
 ALTER ROLE clearinghouse SET statement_timeout = '10s';
 
 -- deploy_migrations acts as the owner. The scripts change bdc_dp_owner's default
--- privileges, which only its members may do.
-GRANT bdc_dp_owner TO deploy_migrations;
+-- privileges, which needs its privileges (INHERIT) and SET ROLE to it (SET).
+-- Granted only if missing, so a re-run prints no "already granted" notice.
+SELECT 'GRANT bdc_dp_owner TO deploy_migrations WITH INHERIT TRUE, SET TRUE'
+WHERE NOT (pg_catalog.pg_has_role('deploy_migrations', 'bdc_dp_owner', 'USAGE')
+     AND pg_catalog.pg_has_role('deploy_migrations', 'bdc_dp_owner', 'SET'))
+\gexec
 
 -- A non-superuser administrator must be a member of bdc_dp_owner to create databases
--- owned by it (on PostgreSQL 16+, creating a role no longer makes the creator a member).
-SELECT 'GRANT bdc_dp_owner TO CURRENT_USER'
+-- owned by it. Creating a role makes the creator a member with only the ADMIN option, but
+-- CREATE DATABASE ... OWNER needs SET, and dropping or altering the database needs
+-- INHERIT (pg_has_role's USAGE).
+SELECT 'GRANT bdc_dp_owner TO CURRENT_USER WITH INHERIT TRUE, SET TRUE'
 WHERE NOT (SELECT rolsuper FROM pg_catalog.pg_roles WHERE rolname = CURRENT_USER)
-  AND NOT pg_catalog.pg_has_role(CURRENT_USER, 'bdc_dp_owner', 'MEMBER')
+  AND NOT (pg_catalog.pg_has_role(CURRENT_USER, 'bdc_dp_owner', 'USAGE')
+       AND pg_catalog.pg_has_role(CURRENT_USER, 'bdc_dp_owner', 'SET'))
 \gexec
 
 -- ---------------------------------------------------------------------
@@ -104,13 +123,5 @@ REVOKE CONNECT ON DATABASE bdc_dp_hm_index FROM api_search, clearinghouse;
 ALTER ROLE deploy_migrations IN DATABASE bdc_dp_metadata SET role = 'bdc_dp_owner';
 ALTER ROLE deploy_migrations IN DATABASE bdc_dp_hm_index SET role = 'bdc_dp_owner';
 
--- ---------------------------------------------------------------------
--- Schema public: no one may create objects in it. The scripts revoke this too, but on
--- PostgreSQL 14 and earlier public is owned by the bootstrap superuser, so their REVOKE
--- (run as bdc_dp_owner) only warns and does nothing. On 15+ this is already the default.
--- ---------------------------------------------------------------------
-\connect bdc_dp_metadata
-REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-
-\connect bdc_dp_hm_index
-REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+-- Schema public needs nothing here: since PostgreSQL 15 it belongs to the database owner
+-- (bdc_dp_owner) and PUBLIC can't create in it, and the schema scripts revoke it anyway.

@@ -28,10 +28,27 @@ public record PostgresConnectionOptions(String host, int port, String database, 
                 Connection (name and user are required):
                   --db.name=DATABASE            %s
                   --db.user=USER                user to connect as
+                %s""".formatted(databasePurpose, serverUsage());
+    }
+
+    /**
+     * The usage lines for a command that picks the databases itself and has a default
+     * user: no {@code --db.name}, and {@code --db.user} defaults to {@code defaultUser}.
+     */
+    public static String usageWithDefaultUser(String defaultUser) {
+        return """
+                Connection:
+                  --db.user=USER                user to connect as (default %s)
+                %s""".formatted(defaultUser, serverUsage());
+    }
+
+    /** The usage lines for the password, host and port. */
+    public static String serverUsage() {
+        return """
                   --db.password=PASSWORD        its password (default: PGPASSWORD, else none)
                   --db.host=HOST                (default %s)
                   --db.port=PORT                (default %d)
-                """.formatted(databasePurpose, DEFAULT_HOST, DEFAULT_PORT);
+                """.formatted(DEFAULT_HOST, DEFAULT_PORT);
     }
 
     /** The required options missing from {@code args}, as {@code --db.name}, {@code --db.user}. */
@@ -52,6 +69,17 @@ public record PostgresConnectionOptions(String host, int port, String database, 
      * @throws IllegalArgumentException if {@code --db.port} isn't a number
      */
     public static PostgresConnectionOptions from(ApplicationArguments args) {
+        return from(args, null, null);
+    }
+
+    /**
+     * The options in {@code args}, with {@code defaultDatabase} and {@code defaultUser}
+     * for {@code --db.name} and {@code --db.user} when they're missing.
+     *
+     * @throws IllegalArgumentException if {@code --db.port} isn't a number
+     */
+    public static PostgresConnectionOptions from(ApplicationArguments args, String defaultDatabase,
+            String defaultUser) {
         String password = CliCommand.option(args, "db.password");
         if (password == null) {
             password = System.getenv("PGPASSWORD");
@@ -59,9 +87,31 @@ public record PostgresConnectionOptions(String host, int port, String database, 
         return new PostgresConnectionOptions(
                 CliCommand.orDefault(CliCommand.option(args, "db.host"), DEFAULT_HOST),
                 CliCommand.intOption(args, "db.port", DEFAULT_PORT),
-                CliCommand.option(args, "db.name"),
-                CliCommand.option(args, "db.user"),
+                CliCommand.orDefault(CliCommand.option(args, "db.name"), defaultDatabase),
+                CliCommand.orDefault(CliCommand.option(args, "db.user"), defaultUser),
                 password);
+    }
+
+    /**
+     * A second connection's options, given as {@code --PREFIX.name}, {@code --PREFIX.user},
+     * {@code --PREFIX.password}, {@code --PREFIX.host} and {@code --PREFIX.port}; each one
+     * missing is taken from {@code fallback}, except the name, which is required.
+     *
+     * @throws IllegalArgumentException if {@code --PREFIX.name} is missing or
+     *         {@code --PREFIX.port} isn't a number
+     */
+    public static PostgresConnectionOptions prefixed(ApplicationArguments args, String prefix,
+            PostgresConnectionOptions fallback) {
+        String database = CliCommand.option(args, prefix + ".name");
+        if (database == null) {
+            throw new IllegalArgumentException("missing --" + prefix + ".name");
+        }
+        return new PostgresConnectionOptions(
+                CliCommand.orDefault(CliCommand.option(args, prefix + ".host"), fallback.host()),
+                CliCommand.intOption(args, prefix + ".port", fallback.port()),
+                database,
+                CliCommand.orDefault(CliCommand.option(args, prefix + ".user"), fallback.user()),
+                CliCommand.orDefault(CliCommand.option(args, prefix + ".password"), fallback.password()));
     }
 
     /** The same server, user and password, connecting to {@code otherDatabase}. */

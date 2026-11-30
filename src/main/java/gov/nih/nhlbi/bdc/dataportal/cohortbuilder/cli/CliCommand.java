@@ -73,6 +73,26 @@ public abstract class CliCommand implements ApplicationRunner, ExitCodeGenerator
         }
     }
 
+    /**
+     * A flag: true when given as {@code --name} or {@code --name=true}, false when given as
+     * {@code --name=false}, {@code fallback} when missing.
+     *
+     * @throws IllegalArgumentException if the value is something else
+     */
+    protected static boolean booleanOption(ApplicationArguments args, String name, boolean fallback) {
+        if (!args.containsOption(name)) {
+            return fallback;
+        }
+        String value = option(args, name);
+        if (value == null || value.equalsIgnoreCase("true")) {
+            return true;
+        }
+        if (value.equalsIgnoreCase("false")) {
+            return false;
+        }
+        throw new IllegalArgumentException("--" + name + " must be true or false: " + value);
+    }
+
     protected static String orDefault(String value, String fallback) {
         return value == null ? fallback : value;
     }

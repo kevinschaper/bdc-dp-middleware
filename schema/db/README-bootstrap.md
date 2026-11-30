@@ -11,6 +11,10 @@ creating roles and databases needs administrator rights, which the CI/CD
 pipeline's identity must not have. So this script is run by hand, and the
 pipeline runs only the schema scripts.
 
+There are three ways to run it, and they do the same thing: with `psql`, by
+pasting it into pgAdmin's PSQL Tool, or with the service jar's `bootstrap`
+command, which needs no `psql` (see [The jar's `bootstrap` command](#the-jars-bootstrap-command)).
+
 | Step | Script | Run by | Connected to |
 |---|---|---|---|
 | 1 | `bootstrap.sql` | A server administrator | `postgres` |
@@ -31,19 +35,65 @@ psql -v ON_ERROR_STOP=1 -h HOST -U deploy_migrations -d bdc_dp_metadata -f schem
 psql -v ON_ERROR_STOP=1 -h HOST -U deploy_migrations -d bdc_dp_hm_index -f schema/db/hm_index.sql
 ```
 
-On PostgreSQL 10, run `src/main/resources/db/metadata-pg10.sql` and
-`hm_index-pg10.sql` in step 3 instead (see
-[README-SETUP-DB.md](../../README-SETUP-DB.md#postgresql-10)).
-
-Step 3 can also be done with the jar's `setup-db` command. Both databases and
-all the roles already exist, so it creates nothing and only runs the scripts.
-It picks the PostgreSQL 10 variants itself:
+Step 3 can also be done with the jar's `setup-db` command. It runs both scripts,
+each in its database, as `deploy_migrations` by default, and does nothing else:
 
 ```bash
 export PGPASSWORD='...'   # deploy_migrations' password
-java -jar target/app.jar setup-db --db.host=HOST --db.user=deploy_migrations --db.name=bdc_dp_hm_index hm
-java -jar target/app.jar setup-db --db.host=HOST --db.user=deploy_migrations --db.name=bdc_dp_metadata metadata
+java -jar target/app.jar setup-db --db.host=HOST            # both
+java -jar target/app.jar setup-db --db.host=HOST metadata   # or just one
 ```
+
+See [readmes/README-SETUP-DB.md](../../readmes/README-SETUP-DB.md).
+
+## The jar's `bootstrap` command
+
+The service jar bundles copies of `bootstrap.sql` and `bootstrap-clean.sql`
+(`src/main/resources/db/`, kept identical to `schema/db/` by a unit test) and
+runs them over JDBC. Use it where `psql` isn't installed, for example in the
+service's container image.
+
+```bash
+# Build the jar (once, and after code changes)
+./mvnw -DskipTests package
+
+# Bootstrap the server, as an administrator. Safe to re-run.
+export PGPASSWORD='...'   # the administrator's password; or pass --db.password=...
+java -jar target/app.jar bootstrap --db.host=HOST --db.name=postgres --db.user=ADMIN
+
+# Development servers only: drop both databases (all their data) and the roles first
+java -jar target/app.jar bootstrap --db.host=HOST --db.name=postgres --db.user=ADMIN --bootstrap.clean
+
+# ... but keep the login roles and their passwords
+java -jar target/app.jar bootstrap --db.host=HOST --db.name=postgres --db.user=ADMIN \
+    --bootstrap.clean --bootstrap.drop-login-roles=false
+
+java -jar target/app.jar bootstrap --help   # all the options
+```
+
+| Option | Meaning |
+|---|---|
+| `--db.name=DATABASE` | Required. The database to connect to first, usually `postgres`. |
+| `--db.user=USER` | Required. The administrator: a superuser, or a role with `CREATEROLE` and `CREATEDB`. |
+| `--db.password=PASSWORD` | Its password. Default: the `PGPASSWORD` environment variable, else none. |
+| `--db.host=HOST`, `--db.port=PORT` | Default `localhost` and `5432`. |
+| `--bootstrap.clean` | Run `bootstrap-clean.sql` first (see [Starting over](#starting-over-bootstrap-cleansql-development-servers-only)). |
+| `--bootstrap.drop-login-roles=false` | With `--bootstrap.clean`, keep the login roles, like `-v drop_login_roles=false`. |
+
+The connection options are the same as those of the `load` and `setup-db`
+commands. Both scripts run in one session, as if pasted one after the other
+into psql, and each statement is committed as it runs, as in psql. If a
+statement fails, the command stops and logs the script and line. The statements
+before it stay, and both scripts are safe to re-run, so fix the cause and run
+the command again. Server notices, such as `created role ...`, are logged.
+
+Exit status: 0 when done, 1 when a statement failed, 2 on a usage error or when
+PostgreSQL is unavailable.
+
+The command runs the scripts' psql commands itself: `\set`, `\unset`, `\gset`,
+`\gexec`, `\if`/`\elif`/`\else`/`\endif`, `\connect` and `\echo`. Any other
+backslash command makes it stop with `unsupported psql command`. If you add one
+to the scripts, add it to `PsqlScript` too.
 
 ## Quick start: Azure Database for PostgreSQL
 
@@ -68,7 +118,8 @@ administrator is a member of the server's Entra administrators group
 
    Don't create `bdc_dp_owner`. It isn't an identity, and the script creates it.
 
-3. Run `bootstrap.sql` as in the plain quick start. It keeps the Entra roles as
+3. Run `bootstrap.sql` as in the plain quick start, or with the jar's
+   `bootstrap` command; `PGPASSWORD` from step 1 works for both. It keeps the Entra roles as
    they are and only sets their limits, memberships and grants.
 
 4. The pipeline runs the schema scripts as `deploy_migrations`, with its own
@@ -81,13 +132,14 @@ run the script again.
 
 ## Prerequisites
 
-- **psql.** The script uses psql's `\gexec` and `\connect`, so it can't be run
-  through a JDBC client or a GUI query window.
-- **PostgreSQL 10 or later.**
+- **psql, or the jar.** The script uses psql's `\gexec`, so it can't be run
+  through a JDBC client or a GUI query window. The jar's `bootstrap` command runs
+  it without psql.
+- **PostgreSQL 16 or later.** The script stops with an error on older servers.
 - **An administrator.** A superuser, or a role with `CREATEROLE` and `CREATEDB`
   (on Azure, a member of the Entra administrators group).
-- **Connect to `postgres`** (any database other than the two being created
-  will do). The script switches to each new database itself near the end.
+- **Connect to `postgres`.** Any database works, but `postgres` is the usual
+  choice. The script stays in the database it starts in.
 
 ## What the schema scripts assume
 
@@ -103,7 +155,6 @@ The script provides each of these. Without them, `metadata.sql` and
 | ... and creates objects **as** `bdc_dp_owner`, not just as a member | Objects belong to whoever creates them; the `SECURITY DEFINER` partition functions run as their owner | No error, but the objects belong to the login user, and the default privileges (set for `bdc_dp_owner`) don't apply to tables added later |
 | The databases belong to `bdc_dp_owner` | It needs `CREATE` on the database for `CREATE SCHEMA`, and the right to grant `TEMPORARY` | `permission denied for database ...` |
 | `PUBLIC` has no privileges on either database; each role has `CONNECT` only where it should | Keeps search-facing roles away from participant-level data. The scripts don't do this. | No error, but every role can connect to `bdc_dp_hm_index` |
-| On PostgreSQL 14 and earlier, `PUBLIC` can't create in schema `public` | The scripts revoke this too, but on 14 and earlier `public` belongs to the superuser, so their revoke does nothing | Only the warning `no privileges could be revoked for "public"` |
 
 `metadata.sql` doesn't name its own database, so `bdc_dp_metadata` is a
 naming convention, not a requirement. No extensions are needed.
@@ -133,9 +184,11 @@ and `doc_generator` roles are future additions (see [`future/`](future/README.md
 and aren't created.
 
 If the administrator isn't a superuser, the script also runs
-`GRANT bdc_dp_owner TO CURRENT_USER`. Since PostgreSQL 16, creating a role no
-longer makes its creator a member, and `CREATE DATABASE ... OWNER bdc_dp_owner`
-needs membership.
+`GRANT bdc_dp_owner TO CURRENT_USER WITH INHERIT TRUE, SET TRUE`, unless it
+already has both options. Creating a role makes its creator a member with only
+the `ADMIN` option, but `CREATE DATABASE ... OWNER bdc_dp_owner` needs `SET`,
+and dropping or altering the database needs `INHERIT`. `deploy_migrations` gets
+the same two options.
 
 ### Databases
 
@@ -165,28 +218,23 @@ databases. In any other database, `deploy_migrations` acts as itself.
 
 ### Schema `public`
 
-It connects to each database and runs `REVOKE CREATE ON SCHEMA public FROM PUBLIC`.
-On PostgreSQL 15 and later this is already the default. On 14 and earlier, only
-an administrator can do it, so the schema scripts' own revoke prints
-`WARNING: no privileges could be revoked for "public"`. That warning is
-harmless once the script has run.
+Nothing to do. In each new database, schema `public` belongs to the database
+owner (`bdc_dp_owner`), and `PUBLIC` can't create in it. The schema scripts
+revoke it again anyway.
 
 ## Running it again
 
-The script is safe to re-run. It creates only what's missing and sets the
-attributes and grants again. A second run prints
-
-```
-NOTICE:  role "deploy_migrations" has already been granted membership in role "bdc_dp_owner" by role "postgres"
-```
-
-(`... is already a member of role ...` before PostgreSQL 16), which is expected.
+The script is safe to re-run. It creates only what's missing, grants role
+memberships only when they're missing, and sets the attributes and grants again.
 Re-run it after changing it, for example to change a role's limits. It doesn't
 touch the schemas in the databases, and it never drops anything.
 
+It can be started from any database, and it never switches databases, so it can
+also be pasted as is into pgAdmin's PSQL Tool.
+
 The schema scripts are **not** safe to re-run: a second run fails at
 `CREATE SCHEMA` and changes nothing (see
-[README-SETUP-DB.md](../../README-SETUP-DB.md)).
+[readmes/README-SETUP-DB.md](../../readmes/README-SETUP-DB.md)).
 
 ## Checking the result
 
@@ -225,17 +273,40 @@ FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname IN ('hm', 'catalog', 'access');
 ```
 
-## Removing everything (development servers only)
+## Starting over: `bootstrap-clean.sql` (development servers only)
 
-Dropping the databases also removes the objects in them and the
-`deploy_migrations` per-database settings. After that the roles can be dropped:
+`bootstrap-clean.sql` drops everything `bootstrap.sql` creates. Run
+`bootstrap.sql` after it to create everything again:
 
-```sql
-DROP DATABASE bdc_dp_metadata;
-DROP DATABASE bdc_dp_hm_index;
-DROP ROLE deploy_migrations, rebuild_job, api_search, api_counting, api_public,
-          clearinghouse, bdc_dp_owner;
+```bash
+psql -v ON_ERROR_STOP=1 -h HOST -U ADMIN -d postgres -f schema/db/bootstrap-clean.sql
+psql -v ON_ERROR_STOP=1 -h HOST -U ADMIN -d postgres -f schema/db/bootstrap.sql
 ```
+
+In pgAdmin's PSQL Tool, paste `bootstrap-clean.sql` and then `bootstrap.sql`.
+
+It:
+
+1. Switches to `postgres` if the session is connected to either database.
+2. Drops `bdc_dp_metadata` and `bdc_dp_hm_index` with all their schemas and
+   data, using `DROP DATABASE ... WITH (FORCE)`, which first ends every session
+   connected to them.
+3. Drops the six login roles and `bdc_dp_owner`. Dropping the databases already
+   removed the grants on them and the `deploy_migrations` per-database settings.
+
+Every step skips what doesn't exist, so it is safe to re-run, and it works on a
+server where `bootstrap.sql` never ran or stopped partway through.
+
+Dropping a login role loses its password. On Azure it also loses the Entra
+mapping: `bootstrap.sql` recreates it as an ordinary role that can't sign in
+with Entra. To keep the login roles, run it with `-v drop_login_roles=false`,
+or enter `\set drop_login_roles false` in the PSQL Tool before pasting. Only
+`bdc_dp_owner` and the databases are then dropped, and the login roles get
+their memberships and grants back when `bootstrap.sql` runs.
+
+A non-superuser administrator can drop only the roles it may administer, which
+means roles it created itself. If a superuser ran
+`bootstrap.sql`, run the clean script as a superuser too.
 
 If other databases on the server have objects or grants that belong to these
 roles, `DROP ROLE` fails. Run `REASSIGN OWNED BY ... TO ...` and `DROP OWNED BY ...`
@@ -245,21 +316,38 @@ in each of those databases first.
 
 | Message | Cause / fix |
 |---|---|
-| `invalid command \gexec` | The script wasn't run with psql. Use `psql -f`. |
+| `invalid command \gexec` | The script wasn't run with psql. Use `psql -f`, or the jar's `bootstrap` command. |
+| `unsupported psql command \...` (from the jar) | A script uses a psql command the `bootstrap` command doesn't run. Run that script with psql, or add the command to `PsqlScript`. |
 | `syntax error at or near "\"` at `\set ON_ERROR_STOP on` (`SQL state: 42601`) | The script was run in pgAdmin's Query Tool or another GUI, which sends psql's backslash commands to the server. Use `psql -f`, or in pgAdmin open **PSQL Tool** on the `postgres` database and run `\i /path/to/schema/db/bootstrap.sql`. |
 | `permission denied to create role` | The administrator lacks `CREATEROLE`. |
 | `permission denied to create database` | The administrator lacks `CREATEDB`. |
-| `must be able to SET ROLE "bdc_dp_owner"` / `must be member of role "bdc_dp_owner"` (in the script) | A non-superuser administrator isn't a member of `bdc_dp_owner`. The script grants this itself; if it still fails, run `GRANT bdc_dp_owner TO CURRENT_USER;` and run the script again. |
+| `PostgreSQL 16 or later is required` | The server is older than 16, which isn't supported. |
+| `must be able to SET ROLE "bdc_dp_owner"` (in the script) | A non-superuser administrator isn't a member of `bdc_dp_owner` with the `SET` option. The script grants this itself; if it still fails, run `GRANT bdc_dp_owner TO CURRENT_USER WITH INHERIT TRUE, SET TRUE;` and run the script again. |
+| `permission denied to grant role "bdc_dp_owner"` (in `bootstrap-clean.sql`) | A non-superuser administrator is cleaning up roles that a superuser created. Run it as a superuser. |
 | `password authentication failed for user "deploy_migrations"` | Login roles are created without passwords. Run `\password deploy_migrations` as the administrator. |
 | `permission denied for database bdc_dp_hm_index` when a role connects | Expected for `api_search` and `clearinghouse`. For the others, run the script again. |
 | Objects owned by `deploy_migrations` instead of `bdc_dp_owner` | The scripts were run in a database the `role` setting doesn't cover, or before the script ran. Check with `SELECT current_user;` in that session. |
-| `WARNING: no privileges could be revoked for "public"` (from the schema scripts) | PostgreSQL 14 or earlier; harmless after this script has run (see [Schema `public`](#schema-public)). |
 
 ## Tested
 
-On PostgreSQL 16 and 10, in throwaway containers: the script was run twice,
-then both schema scripts as `deploy_migrations` (the `-pg10` variants on 10).
-The scripts ran without errors, all objects belonged to `bdc_dp_owner`, and
-`hm.create_release_partitions` worked when called by `deploy_migrations`. The
-teardown commands were checked on 16. Running `setup-db` after the bootstrap,
-and the Azure steps, haven't been tested yet.
+On PostgreSQL 16, in a throwaway container: the script was run twice, then
+both schema scripts as `deploy_migrations`. The scripts ran without errors, all
+objects belonged to `bdc_dp_owner`, and `hm.create_release_partitions` worked
+when called by `deploy_migrations`.
+
+On PostgreSQL 16 and 18, in throwaway containers, as a superuser and as a
+non-superuser with `CREATEROLE` and `CREATEDB`: `bootstrap.sql` was run twice
+and again starting from `bdc_dp_hm_index`, then the schema scripts as
+`deploy_migrations`. `bootstrap-clean.sql` was run while another session was
+connected to `bdc_dp_hm_index`, run repeatedly, and run with
+`drop_login_roles=false`.
+
+The jar's `bootstrap` command (`BootstrapCommandPgTest`, opt-in with
+`PG_TEST_BOOTSTRAP=true`, because it drops the databases and roles), on
+PostgreSQL 16 and 18. It was run twice, run with `--bootstrap.clean` while
+another session was connected to `bdc_dp_hm_index`, and run with
+`--bootstrap.drop-login-roles=false`. `SetupDbCommandPgTest` then runs
+`setup-db` after it as `deploy_migrations`, and every object in `hm`, `catalog`
+and `access` belonged to `bdc_dp_owner`. It was
+also run from the command line as a non-superuser with `CREATEROLE` and
+`CREATEDB`. The Azure steps haven't been tested yet.

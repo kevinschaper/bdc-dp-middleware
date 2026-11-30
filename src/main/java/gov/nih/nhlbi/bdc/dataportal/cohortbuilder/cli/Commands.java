@@ -8,8 +8,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 
-import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.load.JsonObjectLoadCommand;
-import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.setup.SetupDbCommand;
+import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.db.parse.ParseConditionEventCommand;
+import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.db.parse.ParseMeasurementObservationEventCommand;
+import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.db.parse.ParseParticipantOrdinalCommand;
+import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.db.load.JsonObjectLoadCommand;
+import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.db.setup.BootstrapCommand;
+import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.db.setup.SetupDbCommand;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.Banner;
@@ -33,8 +37,19 @@ public final class Commands {
     private static final Map<String, Command> COMMANDS = registry(
             new Command("load", "Load JSON objects from files into a PostgreSQL table",
                     JsonObjectLoadCommand.USAGE, JsonObjectLoadCommand.class),
-            new Command("setup-db", "Create the hm or metadata schemas in a new PostgreSQL database",
-                    SetupDbCommand.USAGE, SetupDbCommand.class));
+            new Command("bootstrap", "Create the roles and databases on a PostgreSQL 16+ server (as an admin)",
+                    BootstrapCommand.USAGE, BootstrapCommand.class),
+            new Command("setup-db", "Create the metadata and hm schemas in their databases (after bootstrap)",
+                    SetupDbCommand.USAGE, SetupDbCommand.class),
+            new Command("parse-participant-ordinal",
+                    "Fill a release's hm.participant_ordinal partition from loaded Participant objects",
+                    ParseParticipantOrdinalCommand.USAGE, ParseParticipantOrdinalCommand.class),
+            new Command("parse-condition-event",
+                    "Fill a release's Condition rows of hm.event from loaded Condition objects",
+                    ParseConditionEventCommand.USAGE, ParseConditionEventCommand.class),
+            new Command("parse-measurement-observation-event",
+                    "Fill a release's MeasurementObservation rows of hm.event from loaded objects",
+                    ParseMeasurementObservationEventCommand.USAGE, ParseMeasurementObservationEventCommand.class));
 
     private static final Logger log = LoggerFactory.getLogger(Commands.class);
 
@@ -93,8 +108,10 @@ public final class Commands {
         out.println("Usage: java -jar app.jar [COMMAND [ARGS...]]");
         out.println("  Without a command, starts the service.");
         out.println("Commands:");
-        out.printf("  %-10s %s%n", "help", "List the commands");
-        COMMANDS.values().forEach(c -> out.printf("  %-10s %s%n", c.name(), c.description()));
+        int width = COMMANDS.keySet().stream().mapToInt(String::length).max().orElse(0);
+        String row = "  %-" + width + "s  %s%n";
+        out.printf(row, "help", "List the commands");
+        COMMANDS.values().forEach(c -> out.printf(row, c.name(), c.description()));
         out.println("Run 'java -jar app.jar COMMAND --help' for a command's options.");
     }
 

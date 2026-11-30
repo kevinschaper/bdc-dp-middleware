@@ -33,7 +33,7 @@
 --   * Functions are CREATE OR REPLACE, so their bodies always match this file.
 --   * Roles the grants name are created NOLOGIN when missing.
 -- Run it with psql -v ON_ERROR_STOP=1 -f. setup-db (hm) runs the plain copy, not this file;
--- see README-SETUP-DB.md.
+-- see readmes/README-SETUP-DB.md.
 -- =====================================================================
 
 BEGIN;

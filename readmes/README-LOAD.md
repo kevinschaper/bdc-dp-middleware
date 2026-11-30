@@ -262,7 +262,7 @@ To keep different loads apart, use a different table or schema, for example
 ## Using it from code
 
 The command is a thin wrapper around two classes in
-`gov.nih.nhlbi.bdc.dataportal.cohortbuilder.load`:
+`gov.nih.nhlbi.bdc.dataportal.cohortbuilder.db.load`:
 
 ```java
 // any javax.sql.DataSource, e.g. org.postgresql.ds.PGSimpleDataSource
