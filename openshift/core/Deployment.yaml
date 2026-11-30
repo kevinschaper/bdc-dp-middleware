@@ -77,8 +77,6 @@ objects:
                       fieldPath: 'metadata.labels[''tags.datadoghq.com/version'']'
                 - name: DD_AGENT_HOST
                   value: datadog-agent.datadog.svc.cluster.local
-                - name: GRAPHIQL_ENABLED
-                  value: "${GRAPHIQL_ENABLED}"
 
               ports:
                 - containerPort: "${{CONTAINER_PORT}}"
@@ -128,7 +126,9 @@ objects:
         
         spring.graphql.http.path=/api/cb/open/query
         spring.graphql.schema.locations=classpath:graphql/core/
-        spring.graphql.graphiql.enabled=${GRAPHIQL_ENABLED:false}
+        spring.graphql.schema.introspection.enabled=false
+        spring.graphql.schema.printer.enabled=false
+        spring.graphql.graphiql.enabled=false
         spring.graphql.graphiql.path=/cb/graphiql
         
         spring.graphql.cors.allowed-origins=${FRONTEND_ORIGINS}
@@ -254,10 +254,6 @@ parameters:
     description: Log level for the gov.nih.nhlbi.bdc package
     required: true
     value: "INFO"
-
-  - name: GRAPHIQL_ENABLED
-    description: Enable the GraphiQL interface
-    value: "false"
 
   - name: FRONTEND_ORIGINS
     description: Comma-separated frontend origins allowed for GraphQL
