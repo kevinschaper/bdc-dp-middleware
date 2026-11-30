@@ -129,8 +129,8 @@ CREATE TABLE hm.release_check (              -- checks that must pass before act
 -- Fixed public table
 -- ---------------------------------------------------------------------
 
--- Built by the rebuild job from hm.term_member for each release: one row per filter
--- of one or two terms combined with And. Demographic values and age bins are terms
+-- Built by the rebuild job from hm.term_member for each release, using only the posting
+-- lists with status_rule = 'present': one row per filter of one or two terms combined with And. Demographic values and age bins are terms
 -- too, so a one-term filter's facets are the two-term rows that include it.
 -- Rows hold RELEASED values only: already obfuscated, suppressed, and checked against
 -- every other row for small differences before the release is activated. The public
@@ -141,7 +141,7 @@ CREATE TABLE hm.public_summary (
   filter_terms            text[]  NOT NULL CHECK (cardinality(filter_terms) BETWEEN 1 AND 2),  -- sorted CURIEs
   total_status            text    NOT NULL CHECK (total_status IN ('REPORTED', 'BELOW_MIN_COUNT', 'WITHHELD')),
   total_count             integer CHECK ((total_status = 'REPORTED') = (total_count IS NOT NULL)),   -- obfuscated
-  listed_studies          text[]  NOT NULL,          -- studies at or above min_count, without counts
+  listed_studies          text[]  NOT NULL,          -- studies at or above min_count, without counts; source of catalog.term_availability
   suppressed_study_count  integer NOT NULL,
   PRIMARY KEY (release, filter_terms)
 ) PARTITION BY LIST (release);

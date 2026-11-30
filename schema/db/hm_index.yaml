@@ -487,8 +487,8 @@ classes:
   PublicSummary:
     description: >-
       The fixed public table. One row per filter of one or two terms combined with And, built by the rebuild
-      job from hm.term_member. Demographic values and age bins are terms too, so a one-term filter's facets
-      are the two-term rows that include it. Rows hold released values only: obfuscated, suppressed, and
+      job from hm.term_member, using the posting lists for status rule present only. Demographic values and
+      age bins are terms too, so a one-term filter's facets are the two-term rows that include it. Rows hold released values only: obfuscated, suppressed, and
       checked against every other row for small differences before the release is activated.
     mixins:
       - ReleaseScoped
@@ -502,7 +502,10 @@ classes:
         required: true
         description: The filter's one or two terms, sorted.
         annotations:
-          derivation: Every term in hm.term_member, alone and paired with every other term it co-occurs with.
+          derivation: >-
+            Every term in hm.term_member with status_rule present, alone and paired with every other term it
+            co-occurs with under that rule. A participant has a term only through its present posting list
+            (status PRESENT, or any record for classes with no status).
       total_status:
         range: PublicTotalStatusEnum
         required: true
@@ -514,7 +517,9 @@ classes:
       listed_studies:
         multivalued: true
         required: true
-        description: Studies at or above min_count for the filter, listed without counts.
+        description: >-
+          Studies at or above min_count for the filter, listed without counts. The single source of study
+          availability: catalog.term_availability in bdc_dp_metadata is copied from the one-term rows.
       suppressed_study_count:
         range: integer
         required: true

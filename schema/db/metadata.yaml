@@ -289,26 +289,33 @@ classes:
         unique_key_slots: [list_version, root_curie]
 
   TermAvailability:
-    description: Studies where at least min_count participants have a term.
+    description: >-
+      The studies listed for each term in the fixed public table, copied into bdc_dp_metadata so term search
+      (api_search, which cannot connect to bdc_dp_hm_index) can show them. A copy, not a second computation:
+      the rebuild job never decides availability itself, so this table cannot disagree with
+      hm.public_summary. Postgres cannot query across databases, so the copy is made by the rebuild job,
+      not a view.
     mixins:
       - ReleaseScoped
     annotations:
       table: catalog.term_availability
+      origin: system
+      source: hm.public_summary in bdc_dp_hm_index, same release.
     attributes:
       curie:
         range: uriorcurie
         required: true
+        annotations:
+          derivation: The single term of a one-term hm.public_summary row (cardinality(filter_terms) = 1).
       research_study_id:
         required: true
         related_mappings:
           - bdchm:member_of_research_study
         annotations:
           derivation: >-
-            Studies whose obfuscated participant count for the term (posting list,
-            status rule present) is at least min_count, using the same seeded noise
-            as summary responses, so this table never lists a study that a public
-            summary for the same term suppresses, and never reveals an exact count
-            crossing the threshold.
+            One row per element of that hm.public_summary row's listed_studies, unchanged. Copied after
+            hm.public_summary is built and before the release is activated, so the study listing a public
+            summary shows for a term and the one term search shows are always the same rows.
     unique_keys:
       primary_key:
         unique_key_slots: [release, curie, research_study_id]

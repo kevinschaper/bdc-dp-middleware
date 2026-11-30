@@ -49,8 +49,10 @@ partitioned by release:
 
 1. The rebuild job calls `hm.create_release_partitions('2026.10')`, which adds
    one partition per table.
-2. It loads the release, writes `hm.release_check` rows, and activates the
-   release in `catalog.release` only if every check passed.
+2. It loads the release, builds `hm.public_summary`, copies that table's
+   one-term study listings into `catalog.term_availability`, writes
+   `hm.release_check` rows, and activates the release in `catalog.release`
+   only if every check passed.
 3. When a release is retired, it is marked retired in `catalog.release`, then
    `hm.retire_release_partitions('2026.10')` detaches and drops its partitions.
    `bdc_dp_hm_index` cannot check the first step, so the caller must do it.
@@ -73,13 +75,22 @@ decided again.
 
 `hm.public_summary` holds every public answer before anyone asks: one row per
 filter of one or two terms combined with And, built by the rebuild job from
-`hm.term_member`. Demographic values and age bins are terms too, so a one-term
+the `present` posting lists in `hm.term_member` (status `PRESENT`, or any
+record for classes with no status). Other status rules are never public. Demographic values and age bins are terms too, so a one-term
 filter's facets are the two-term rows that include it. Rows hold released
 values only: totals already obfuscated, studies listed without counts,
 below-threshold studies counted. Because every row is known at build time, the
 job withholds any pair of rows whose difference would fall below `min_count`
 before the release is activated. `api_public` reads this table and nothing
 else in `bdc_dp_hm_index`, so it never sees an exact count or a participant.
+
+`listed_studies` is the only place the database decides which studies clear
+`min_count` for a term. Term search runs as `api_search`, which cannot connect
+to `bdc_dp_hm_index`, so the rebuild job copies the one-term rows'
+`listed_studies` into `catalog.term_availability` (one row per term and
+study) rather than computing availability a second time. Postgres cannot
+query across databases here, so this is a copy made during the rebuild, not a
+view; nothing else writes `catalog.term_availability`.
 The disclosure policy serves public stages 2–3 and authenticated stage 2 from
 it.
 

@@ -139,7 +139,10 @@ CREATE TABLE catalog.stigmatizing_concept (        -- excluded as filters outsid
   PRIMARY KEY (list_version, root_curie)
 );
 
-CREATE TABLE catalog.term_availability (           -- studies whose obfuscated count per term is at least min_count
+-- Copied by the rebuild job from the one-term rows of hm.public_summary (bdc_dp_hm_index) for
+-- the same release: one row per listed study. Never computed separately, so the two cannot
+-- drift. Not a view: Postgres cannot query across databases here.
+CREATE TABLE catalog.term_availability (           -- studies listed for each term in the fixed public table
   release            text REFERENCES catalog.release,
   curie              text,
   research_study_id  text,
