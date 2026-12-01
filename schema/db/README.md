@@ -8,7 +8,7 @@ identity; no role has a password.
 
 These files support querying only: term search, summaries for the public
 and authenticated tiers, and exact counts for the authorized tier. Tier names
-follow the disclosure policy (study-palette `policy/disclosure-policy.yaml`). Participant-level access
+follow the disclosure policy (bdc-dp-middleware `policy/disclosure-policy.yaml`). Participant-level access
 (provisioning), Azure AI Search (the document generator) and stored cohorts
 are future additions, kept apart in [`future/`](future/README.md) and not
 deployed.

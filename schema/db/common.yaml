@@ -83,7 +83,7 @@ enums:
       retired: {}
 
   TierEnum:
-    description: The caller's tier, named as in the disclosure policy (study-palette policy/disclosure-policy.yaml).
+    description: The caller's tier, named as in the disclosure policy (bdc-dp-middleware policy/disclosure-policy.yaml).
     permissible_values:
       public:
         description: Anyone, without signing in.
