@@ -186,7 +186,7 @@ CREATE TABLE access.query_ledger (                 -- budgets, overlap checks an
   ras_subject      text REFERENCES access.account, -- NULL for public requests
   client_key       text,                           -- hashed network address, public tier only
   tier             text        NOT NULL CHECK (tier IN ('public', 'authenticated', 'authorized')),
-  stage            smallint,
+  stage            smallint    CHECK (stage BETWEEN 0 AND 6),   -- disclosure policy stage numbers
   policy_version   integer     NOT NULL,           -- disclosure policy the response was shaped under
   release          text        NOT NULL,
   expression_hash  text        NOT NULL,           -- canonical expression

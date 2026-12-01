@@ -500,7 +500,11 @@ classes:
         range: uriorcurie
         multivalued: true
         required: true
-        description: The filter's one or two terms, sorted.
+        minimum_cardinality: 1
+        maximum_cardinality: 2
+        description: >-
+          The filter's one or two terms, sorted. The maximum is the disclosure policy's max_terms for tier
+          public, stage 3 (bdc-dp-middleware, policy/disclosure-policy.yaml); change both together.
         annotations:
           derivation: >-
             Every term in hm.term_member with status_rule present, alone and paired with every other term it

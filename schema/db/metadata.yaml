@@ -448,7 +448,9 @@ classes:
         required: true
       stage:
         range: integer
-        description: Cohort builder stage the query was made at.
+        minimum_value: 0
+        maximum_value: 6
+        description: Cohort builder stage the query was made at, numbered as in the disclosure policy (0 to 6).
       policy_version:
         range: integer
         required: true
