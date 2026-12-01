@@ -2,7 +2,7 @@ id: https://w3id.org/tis-lab/BDC-Portal/db/future/provisioning_metadata
 name: bdchm_db_provisioning_metadata
 title: "Future addition: provisioning tables in bdc_dp_metadata"
 description: >-
-  Not deployed. Share records for the provisioning service, which shares participant-level data with approved researchers. Apply with provisioning_metadata.sql after metadata.sql when provisioning is ready.
+  Not deployed. Share records for the provisioning service, which shares participant-level data with authorized researchers. Apply with provisioning_metadata.sql after metadata.sql when provisioning is ready.
 license: MIT
 version: 0.1.0
 

@@ -83,13 +83,14 @@ enums:
       retired: {}
 
   TierEnum:
+    description: The caller's tier, named as in the disclosure policy (bdc-dp-middleware policy/disclosure-policy.yaml).
     permissible_values:
       public:
-        description: No sign-in.
-      signed_in:
+        description: Anyone, without signing in.
+      authenticated:
         description: Signed in through NIH RAS.
-      approved:
-        description: Signed in through NIH RAS with dbGaP visas.
+      authorized:
+        description: Authenticated, with dbGaP approval (visas) for at least one consent group in the release.
 
 types:
   uuid:

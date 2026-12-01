@@ -1,9 +1,9 @@
 id: https://w3id.org/tis-lab/BDC-Portal/db/metadata
 name: bdchm_db_metadata
-title: bdc_dp_metadata database, catalog and access schemas
+title: Metadata database (bdc_dp_metadata), catalog and access schemas
 description: >-
-  Release, term, study and curated consent metadata (catalog), and accounts,
-  entitlements and the query ledger (access). Contains no
+  The catalog schema holds release, term, study and curated consent metadata; the access
+  schema holds accounts, entitlements and the query ledger. Contains no
   participant-level data. See bdchm_db_common for the conventions.
 license: MIT
 version: 0.2.0
@@ -289,26 +289,33 @@ classes:
         unique_key_slots: [list_version, root_curie]
 
   TermAvailability:
-    description: Studies where at least min_count participants have a term.
+    description: >-
+      The studies listed for each term in the fixed public table, copied into bdc_dp_metadata so term search
+      (api_search, which cannot connect to bdc_dp_hm_index) can show them. A copy, not a second computation:
+      the rebuild job never decides availability itself, so this table cannot disagree with
+      hm.public_summary. Postgres cannot query across databases, so the copy is made by the rebuild job,
+      not a view.
     mixins:
       - ReleaseScoped
     annotations:
       table: catalog.term_availability
+      origin: system
+      source: hm.public_summary in bdc_dp_hm_index, same release.
     attributes:
       curie:
         range: uriorcurie
         required: true
+        annotations:
+          derivation: The single term of a one-term hm.public_summary row (cardinality(filter_terms) = 1).
       research_study_id:
         required: true
         related_mappings:
           - bdchm:member_of_research_study
         annotations:
           derivation: >-
-            Studies whose obfuscated participant count for the term (posting list,
-            status rule present) is at least min_count, using the same seeded noise
-            as summary responses, so this table never lists a study that a public
-            summary for the same term suppresses, and never reveals an exact count
-            crossing the threshold.
+            One row per element of that hm.public_summary row's listed_studies, unchanged. Copied after
+            hm.public_summary is built and before the release is activated, so the study listing a public
+            summary shows for a term and the one term search shows are always the same rows.
     unique_keys:
       primary_key:
         unique_key_slots: [release, curie, research_study_id]
@@ -333,21 +340,22 @@ classes:
     unique_keys:
       primary_key:
         unique_key_slots: [release, query_text]
+
   # -------------------------------------------------------------------
   # access: accounts, entitlements, the query ledger
   # -------------------------------------------------------------------
 
   Account:
     description: >-
-      One NIH RAS identity. Researchers never connect to the database; the API connects as its
-      own identity and acts on their behalf. Written only by the clearinghouse.
+      One NIH RAS identity. Researchers never connect to the database; the middleware connects
+      as its own identity and acts on their behalf. Written only by the clearinghouse.
     annotations:
       table: access.account
       origin: ga4gh
     attributes:
       ras_subject:
         identifier: true
-        description: The RAS subject identifier.
+        description: The RAS subject identifier (the passport's sub claim).
       first_seen:
         range: datetime
         required: true
@@ -375,7 +383,7 @@ classes:
         required: true
       issuer:
         required: true
-        description: The passport broker or visa issuer.
+        description: The visa's issuer, from the trusted-issuer allowlist.
       granted_at:
         range: datetime
         required: true
@@ -412,13 +420,13 @@ classes:
               value_presence: ABSENT
             client_key:
               required: true
-      - description: A signed-in or approved query names the caller's account and has no client_key.
+      - description: An authenticated or authorized query names the caller's account and has no client_key.
         preconditions:
           slot_conditions:
             tier:
               any_of:
-                - equals_string: signed_in
-                - equals_string: approved
+                - equals_string: authenticated
+                - equals_string: authorized
         postconditions:
           slot_conditions:
             ras_subject:
@@ -440,11 +448,13 @@ classes:
         required: true
       stage:
         range: integer
-        description: Cohort builder stage the query was made at.
+        minimum_value: 0
+        maximum_value: 6
+        description: Cohort builder stage the query was made at, numbered as in the disclosure policy (0 to 6).
       policy_version:
         range: integer
         required: true
-        description: Version of the disclosure policy the response was shaped under.
+        description: The disclosure policy version the response was shaped under.
       expression_hash:
         required: true
         description: Hash of the canonical cohort expression.
