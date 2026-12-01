@@ -74,7 +74,8 @@ decided again.
 ### The fixed public table
 
 `hm.public_summary` holds every public answer before anyone asks: one row per
-filter of one or two terms combined with And, built by the rebuild job from
+filter of one or two terms combined with And, plus an optional empty-filter
+overview when an approved policy enables it. Filtered rows are built by the rebuild job from
 the `present` posting lists in `hm.term_member` (status `PRESENT`, or any
 record for classes with no status). Other status rules are never public. Demographic values and age bins are terms too, so a one-term
 filter's facets are the two-term rows that include it. Rows hold released
@@ -344,3 +345,10 @@ BDC-HM's `category`, which do not stop generation.
 
 CI (`.github/workflows/db-schema-validation.yaml`) runs both on every pull
 request and on pushes to `dev` and `main`.
+
+### Proposed public overview and integrity migration
+
+See [public summary publication](public-summary-publication.md) for the empty-array
+overview key, required publisher checks, and migration instructions.
+`public_overview_enabled` remains false in the draft policy. Schema support alone
+does not enable publication or change the middleware's current filter validation.

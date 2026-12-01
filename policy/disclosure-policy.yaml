@@ -16,6 +16,7 @@ policy_version: 1
 status: draft
 
 counting:
+  public_overview_enabled: false            # proposed opt-in; requires policy approval and a protected overview row
   min_count: 10                             # changed only by issuing a new policy_version; never below 10
   identity_rule: Participant
   noise:

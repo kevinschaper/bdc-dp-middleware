@@ -129,7 +129,11 @@ CREATE TABLE hm.release_check (              -- checks that must pass before act
 -- Fixed public table
 -- ---------------------------------------------------------------------
 
--- Built by the rebuild job from hm.term_member for each release, using only the posting
+-- An empty filter_terms array identifies an optional published overview. Build and serve
+-- it only when the approved policy enables public_overview_enabled. Its scope is the
+-- complete approved public release population, not the union of available term postings.
+-- Include this row in all cross-row disclosure checks before activating the release.
+-- Built by the rebuild job from hm.term_member for filtered rows, using only the posting
 -- lists with status_rule = 'present': one row per filter of one or two terms combined with And. Demographic values and age bins are terms
 -- too, so a one-term filter's facets are the two-term rows that include it.
 -- The limit of two terms and And-only come from the disclosure policy (bdc-dp-middleware,
@@ -139,14 +143,40 @@ CREATE TABLE hm.release_check (              -- checks that must pass before act
 -- every other row for small differences before the release is activated. The public
 -- role reads this table and nothing else in this database, so it never sees an exact
 -- count or a participant.
+-- Validate public keys without sorting, trimming, or otherwise repairing them.
+-- C collation gives deterministic byte ordering for published CURIE arrays.
+CREATE FUNCTION hm.valid_public_identifiers(p_values text[], p_sorted boolean)
+RETURNS boolean
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog
+AS $$
+  SELECT p_values IS NOT NULL AND p_sorted IS NOT NULL AND
+    CASE
+      WHEN cardinality(p_values) = 0 THEN true
+      WHEN array_ndims(p_values) <> 1 OR array_lower(p_values, 1) <> 1 THEN false
+      ELSE
+        NOT EXISTS (SELECT 1 FROM unnest(p_values) AS v(id)
+                    WHERE id IS NULL OR btrim(id) = '' OR id <> btrim(id))
+        AND cardinality(p_values) = (SELECT count(DISTINCT id COLLATE "C") FROM unnest(p_values) AS v(id))
+        AND (NOT p_sorted OR p_values = ARRAY(
+          SELECT id FROM unnest(p_values) AS v(id) ORDER BY id COLLATE "C"))
+    END
+$$;
+REVOKE ALL ON FUNCTION hm.valid_public_identifiers(text[], boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION hm.valid_public_identifiers(text[], boolean) TO rebuild_job;
+
 CREATE TABLE hm.public_summary (
   release                 text,
-  filter_terms            text[]  NOT NULL CHECK (cardinality(filter_terms) BETWEEN 1 AND 2),  -- sorted CURIEs; 2 = policy public stage 3 max_terms
+  filter_terms            text[]  NOT NULL CONSTRAINT public_summary_filter_terms_check CHECK (cardinality(filter_terms) BETWEEN 0 AND 2),  -- empty overview or sorted CURIEs
   total_status            text    NOT NULL CHECK (total_status IN ('REPORTED', 'BELOW_MIN_COUNT', 'WITHHELD')),
   total_count             integer CHECK ((total_status = 'REPORTED') = (total_count IS NOT NULL)),   -- obfuscated
   listed_studies          text[]  NOT NULL,          -- studies at or above min_count, without counts; source of catalog.term_availability
   suppressed_study_count  integer NOT NULL,
-  PRIMARY KEY (release, filter_terms)
+  PRIMARY KEY (release, filter_terms),
+  CONSTRAINT public_summary_filter_terms_canonical CHECK (hm.valid_public_identifiers(filter_terms, true)),
+  CONSTRAINT public_summary_listed_studies_valid CHECK (hm.valid_public_identifiers(listed_studies, false)),
+  CONSTRAINT public_summary_total_nonnegative CHECK (total_count >= 0),
+  CONSTRAINT public_summary_suppressed_nonnegative CHECK (suppressed_study_count >= 0)
 ) PARTITION BY LIST (release);
 
 -- ---------------------------------------------------------------------

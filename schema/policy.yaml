@@ -41,6 +41,7 @@ classes:
       always reads "fewer than min_count, possibly none", so zero and small counts look alike.
     slots:
       - min_count
+      - public_overview_enabled
       - identity_rule
       - noise
       - totals
@@ -567,6 +568,17 @@ slots:
     range: EligibilityDefaults
     multivalued: true
     inlined_as_list: true
+
+  public_overview_enabled:
+    description: >-
+      Whether a precomputed public overview may be built and served with an empty filter.
+      Default false. When true under an approved policy, its population is the approved
+      public release scope including participants without present term postings. It uses
+      api_public and the same totals response profile as stage 2; stage 0 remains sign-in.
+      The builder must include it in global small-difference and complementary suppression
+      checks with all public rows. It must never be calculated live or by summing noisy totals.
+    range: boolean
+    ifabsent: false
 
   min_count:
     description: >-
