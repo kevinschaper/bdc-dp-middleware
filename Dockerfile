@@ -4,6 +4,8 @@ USER 0
 WORKDIR /workspace
 COPY pom.xml ./
 COPY src/ src/
+# The disclosure policy is packaged into the jar; the app reads min_count and policy_version from it.
+COPY policy/disclosure-policy.yaml policy/
 RUN mvn --batch-mode --no-transfer-progress clean package
 
 FROM registry.access.redhat.com/ubi9/openjdk-21-runtime:latest

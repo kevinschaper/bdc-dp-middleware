@@ -1,5 +1,6 @@
 package gov.nih.nhlbi.bdc.dataportal.cohortbuilder.summary;
 
+import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.policy.DisclosurePolicy;
 import java.math.BigInteger;
 import java.util.*;
 import java.nio.file.*;
@@ -15,7 +16,7 @@ class SummaryServiceTest {
         try (var in = getClass().getResourceAsStream("/summary/elasticsearch-response.json")) { return json.readTree(in); }
     }
     @Test void pageLoadUsesMatchAllWithoutWildcardOrSeed() throws Exception {
-        var result = new SummaryResponseMapper(new SummaryProperties("test-release",1)).map(fixture());
+        var result = new SummaryResponseMapper(new SummaryProperties("test-release"), new DisclosurePolicy(1, 1)).map(fixture());
         assertThat(result.focus()).isEmpty();
         assertThat(result.filter()).isEmpty();
         var wire = json.valueToTree(result);
@@ -33,40 +34,40 @@ class SummaryServiceTest {
     @Test void filteredResponsePreservesMandatoryIdsInExistingContract() throws Exception {
         var ids = SummaryFilterCompiler.compile(java.util.Map.of("summaryId",
                 "urn:bdc:summary:ZGVtb2dyYXBoeXxzZXh8RkVNQUxF")).requiredIds();
-        var result = new SummaryResponseMapper(new SummaryProperties("test-release",1)).map(fixture(),ids);
+        var result = new SummaryResponseMapper(new SummaryProperties("test-release"), new DisclosurePolicy(1, 1)).map(fixture(),ids);
         assertThat(result.filter()).isEqualTo(ids);
         Files.createDirectories(Path.of("target/summary-contract"));
         Files.writeString(Path.of("target/summary-contract/filtered.json"),json.writeValueAsString(ClassFirstSummary.from(result)));
     }
     @Test void suppressesSmallStudiesConceptsAndValues() throws Exception {
-        var result = new SummaryResponseMapper(new SummaryProperties("test-release",3)).map(fixture());
+        var result = new SummaryResponseMapper(new SummaryProperties("test-release"), new DisclosurePolicy(1, 3)).map(fixture());
         Files.createDirectories(Path.of("target/summary-contract"));
         Files.writeString(Path.of("target/summary-contract/suppressed.json"),json.writeValueAsString(ClassFirstSummary.from(result)));
         assertThat(result.studies().getFirst().conditions().getFirst().values()).hasSize(1);
         assertThat(result.studies().getFirst().demographics().getFirst().values()).hasSize(1);
-        assertThat(new SummaryResponseMapper(new SummaryProperties("test-release",6)).map(fixture()).studies()).isEmpty();
+        assertThat(new SummaryResponseMapper(new SummaryProperties("test-release"), new DisclosurePolicy(1, 6)).map(fixture()).studies()).isEmpty();
     }
     @Test void rejectsTruncationMissingStudyAndImpossibleCounts() throws Exception {
         for (String pointer : List.of("/aggregations/studies/sum_other_doc_count", "/aggregations/studies/doc_count_error_upper_bound", "/aggregations/missing_study/doc_count")) {
             var body = fixture(); int split=pointer.lastIndexOf('/');
             ((ObjectNode)body.at(pointer.substring(0,split))).put(pointer.substring(split+1),1);
-            assertThatThrownBy(() -> new SummaryResponseMapper(new SummaryProperties("test-release",1)).map(body)).isInstanceOf(RuntimeException.class);
+            assertThatThrownBy(() -> new SummaryResponseMapper(new SummaryProperties("test-release"), new DisclosurePolicy(1, 1)).map(body)).isInstanceOf(RuntimeException.class);
         }
         var body=fixture();
         ((ObjectNode)body.at("/aggregations/studies/buckets/0/conditions/concepts/buckets/0/participants")).put("doc_count",6);
-        assertThatThrownBy(() -> new SummaryResponseMapper(new SummaryProperties("test-release",1)).map(body)).hasMessageContaining("exceeds");
+        assertThatThrownBy(() -> new SummaryResponseMapper(new SummaryProperties("test-release"), new DisclosurePolicy(1, 1)).map(body)).hasMessageContaining("exceeds");
     }
     @Test void rejectsStudyCountAboveSelectedPopulation() throws Exception {
         var body=fixture();
         ((ObjectNode)body.at("/aggregations/studies/buckets/0")).put("doc_count",999);
-        assertThatThrownBy(() -> new SummaryResponseMapper(new SummaryProperties("test-release",1)).map(body))
+        assertThatThrownBy(() -> new SummaryResponseMapper(new SummaryProperties("test-release"), new DisclosurePolicy(1, 1)).map(body))
                 .hasMessageContaining("exceeds");
     }
     @Test void emptyPopulationProducesNoInventedStudy() throws Exception {
         var body=fixture();
         ((ObjectNode)body.at("/aggregations/studies")).putArray("buckets");
         ((ObjectNode)body.at("/hits/total")).put("value",0);
-        var result=new SummaryResponseMapper(new SummaryProperties("test-release",1)).map(body);
+        var result=new SummaryResponseMapper(new SummaryProperties("test-release"), new DisclosurePolicy(1, 1)).map(body);
         assertThat(result.studies()).isEmpty();
         assertThat(result.research_studies()).isEmpty();
         Files.createDirectories(Path.of("target/summary-contract"));
@@ -80,8 +81,6 @@ class SummaryServiceTest {
         assertThat(request.at("/aggs/studies/aggs/demographics/aggs/race/aggs/participants/reverse_nested").isObject()).isTrue();
     }
     @Test void deploymentMetadataHasNoDefaults() {
-        assertThatThrownBy(() -> new SummaryProperties(null,1)).hasMessageContaining("SUMMARY_RELEASE");
-        assertThatThrownBy(() -> new SummaryProperties("release",null)).hasMessageContaining("SUMMARY_MIN_COUNT");
-        assertThatThrownBy(() -> new SummaryProperties("release",0)).hasMessageContaining("SUMMARY_MIN_COUNT");
+        assertThatThrownBy(() -> new SummaryProperties(null)).hasMessageContaining("SUMMARY_RELEASE");
     }
 }

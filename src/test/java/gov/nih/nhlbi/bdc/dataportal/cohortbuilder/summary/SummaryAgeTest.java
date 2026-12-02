@@ -1,5 +1,6 @@
 package gov.nih.nhlbi.bdc.dataportal.cohortbuilder.summary;
 
+import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.policy.DisclosurePolicy;
 import java.math.BigInteger;
 import java.util.List;
 import java.nio.file.Files;
@@ -18,7 +19,7 @@ class SummaryAgeTest {
         }
     }
     private SummaryRows.SummaryResponse map(JsonNode body,int minimum) {
-        return new SummaryResponseMapper(new SummaryProperties("test-age-release",minimum)).map(body);
+        return new SummaryResponseMapper(new SummaryProperties("test-age-release"), new DisclosurePolicy(1, minimum)).map(body);
     }
     private ObjectNode ages(JsonNode body) {
         return (ObjectNode)body.at("/aggregations/studies/buckets/0/ages");

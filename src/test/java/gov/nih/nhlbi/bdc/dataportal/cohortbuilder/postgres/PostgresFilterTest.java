@@ -1,5 +1,6 @@
 package gov.nih.nhlbi.bdc.dataportal.cohortbuilder.postgres;
 
+import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.policy.DisclosurePolicy;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.shared.ApiException;
@@ -41,10 +42,10 @@ class PostgresFilterTest {
         assertThatThrownBy(()->PostgresFilter.focus(List.of("not a curie"))).isInstanceOf(ApiException.class);
     }
     @Test void disabledModeDoesNotConnect() {
-        var settings=new PostgresProperties(false,false,"","","","",0,15,10000);
-        assertThatThrownBy(()->new PostgresSearchService(settings).search(null,null))
+        var settings=new PostgresProperties(false,false,"","","","",15,10000);
+        assertThatThrownBy(()->new PostgresSearchService(settings,new DisclosurePolicy(1,10)).search(null,null))
                 .isInstanceOf(ApiException.class).hasMessage("PostgreSQL search is disabled.");
-        assertThatThrownBy(()->new PostgresProperties(true,false,"jdbc:postgresql://localhost/test","x","x","r",1,15,10000))
+        assertThatThrownBy(()->new PostgresProperties(true,false,"jdbc:postgresql://localhost/test","x","x","r",15,10000))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

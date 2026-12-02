@@ -16,7 +16,8 @@ policy_version: 2
 status: draft
 
 counting:
-  min_count: 10                             # changed only by issuing a new policy_version; never below 10
+  min_count: 10                             # changed only by issuing a new policy_version; never below 10;
+                                            # the service reads it from this file (packaged into its jar)
   identity_rule: Participant
   noise:
     distribution: UNIFORM_INTEGER           # proposed

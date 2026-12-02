@@ -5,6 +5,7 @@ import java.sql.*;
 import java.util.*;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Service;
+import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.policy.DisclosurePolicy;
 import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.shared.ApiException;
 import static gov.nih.nhlbi.bdc.dataportal.cohortbuilder.shared.ApiException.Code.*;
 import static gov.nih.nhlbi.bdc.dataportal.cohortbuilder.summary.SummaryRows.*;
@@ -15,12 +16,16 @@ import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.summary.ClassFirstSummary;
 @EnableConfigurationProperties(PostgresProperties.class)
 public class PostgresSearchService {
     private final PostgresProperties config;
+    private final BigInteger minimum;
     private static final List<String> CHECKS = List.of("participant_count", "null_status", "relationship_unmapped",
             "demography_conflict", "baseline_coverage", "unit_inconsistent", "unit_missing",
             "quantity_value_conflict", "enum_value_invalid");
     private static final Set<String> RACES = Set.of("AMERICAN_INDIAN_OR_ALASKA_NATIVE", "ASIAN", "BLACK_OR_AFRICAN_AMERICAN",
             "MIDDLE_EASTERN_OR_NORTH_AFRICAN", "NATIVE_HAWAIIAN_OR_OTHER_PACIFIC_ISLANDER", "UNKNOWN", "WHITE", "MORE_THAN_ONE_RACE");
-    public PostgresSearchService(PostgresProperties config) { this.config = config; }
+    public PostgresSearchService(PostgresProperties config, DisclosurePolicy policy) {
+        this.config = config;
+        this.minimum = BigInteger.valueOf(policy.minCount());
+    }
 
     public SummaryModels.SummaryResponse search(Map<String,Object> filter, List<String> requestedFocus) {
         var selection = PostgresFilter.compile(filter);
@@ -128,7 +133,7 @@ public class PostgresSearchService {
         });
         Set<String> terms=new TreeSet<>(focus);
         studies.values().forEach(s -> terms.addAll(s.conditions.keySet()));
-        return new SummaryResponse(config.release(),focus,filter.requiredIds(),BigInteger.valueOf(config.minCount()),
+        return new SummaryResponse(config.release(),focus,filter.requiredIds(),minimum,
                 terms.stream().map(t -> new SummaryTerm(t,null,null,List.of())).toList(),List.of(),List.of(),
                 studies.values().stream().map(Study::response).toList());
     }
@@ -146,7 +151,7 @@ public class PostgresSearchService {
             }
         }
     }
-    private boolean visible(BigInteger n) { return n.compareTo(BigInteger.valueOf(config.minCount()))>=0; }
+    private boolean visible(BigInteger n) { return n.compareTo(minimum)>=0; }
     private static BigInteger count(ResultSet r,String column) throws SQLException {
         BigDecimal value=r.getBigDecimal(column);
         if(value==null || value.signum()<0) throw invalid("Invalid aggregate count.");

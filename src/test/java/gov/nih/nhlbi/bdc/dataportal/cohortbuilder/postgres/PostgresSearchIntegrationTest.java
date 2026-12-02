@@ -1,5 +1,7 @@
 package gov.nih.nhlbi.bdc.dataportal.cohortbuilder.postgres;
 
+import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.policy.DisclosurePolicy;
+import gov.nih.nhlbi.bdc.dataportal.testsupport.TestDisclosurePolicy;
 import java.math.BigInteger;
 import java.net.URI;
 import java.net.http.*;
@@ -20,9 +22,10 @@ import static org.assertj.core.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named="PG_TEST_URL",matches=".+")
 class PostgresSearchIntegrationTest {
     private final JsonMapper json=JsonMapper.builder().build();
-    private PostgresProperties settings(int min) {
-        return new PostgresProperties(true,true,System.getenv("PG_TEST_URL"),"dp_search_test","test-only-password","pg-test",min,15,10000);
+    private PostgresProperties settings() {
+        return new PostgresProperties(true,true,System.getenv("PG_TEST_URL"),"dp_search_test","test-only-password","pg-test",15,10000);
     }
+    private static DisclosurePolicy policy(int min) { return new DisclosurePolicy(1,min); }
     private static Map<String,Object> a(){return PostgresFilterTest.condition("MONDO:0005044","INCLUDE");}
     private static Map<String,Object> b(){return PostgresFilterTest.condition("HP:0000822","INCLUDE");}
     private static BigInteger total(SummaryResponse r){return r.studies().stream().map(SummaryModels.StudySummary::participant_count).reduce(BigInteger.ZERO,BigInteger::add);}
@@ -34,7 +37,7 @@ class PostgresSearchIntegrationTest {
         Files.writeString(dir.resolve(name+".json"),json.writeValueAsString(response));
     }
     @Test void usesHmSchemaWithRestrictedPublicRole() throws Exception {
-        try (Connection connection=DriverManager.getConnection(settings(1).url(),"dp_search_test","test-only-password");
+        try (Connection connection=DriverManager.getConnection(settings().url(),"dp_search_test","test-only-password");
              var statement=connection.createStatement()) {
             try (var result=statement.executeQuery("SELECT current_database(), to_regclass('counting.event') IS NULL")) {
                 assertThat(result.next()).isTrue();
@@ -60,7 +63,7 @@ class PostgresSearchIntegrationTest {
         }
     }
     @Test void queriesRealTablesAndServesGraphQlWithoutElasticsearch() throws Exception {
-        var service=new PostgresSearchService(settings(1));
+        var service=new PostgresSearchService(settings(),policy(1));
         var page=service.search(null,null);
         assertThat(total(page)).isEqualTo(6); evidence("page-load",page);
         assertThat(page.studies()).hasSize(2);
@@ -94,21 +97,21 @@ class PostgresSearchIntegrationTest {
         assertThat(empty.studies()).isEmpty(); evidence("empty",empty);
         assertThat(service.search(PostgresFilterTest.condition("X:x');--","INCLUDE"),null).studies()).isEmpty();
         assertThat(total(service.search(null,null))).isEqualTo(6);
-        var suppressed=new PostgresSearchService(settings(2)).search(a(),null);
+        var suppressed=new PostgresSearchService(settings(),policy(2)).search(a(),null);
         assertThat(suppressed.studies()).hasSize(1); evidence("suppressed",suppressed);
-        var missingRelease=new PostgresProperties(true,true,settings(1).url(),"dp_search_test","test-only-password","missing",1,15,10000);
-        assertThatThrownBy(()->new PostgresSearchService(missingRelease).search(null,null)).hasMessageContaining("validation is incomplete");
-        var smallLimit=new PostgresProperties(true,true,settings(1).url(),"dp_search_test","test-only-password","pg-test",1,15,1);
-        assertThatThrownBy(()->new PostgresSearchService(smallLimit).search(null,null)).hasMessageContaining("exceeds configured limit");
-        try(Connection connection=DriverManager.getConnection(settings(1).url(),"dp_search_test","test-only-password")) {
+        var missingRelease=new PostgresProperties(true,true,settings().url(),"dp_search_test","test-only-password","missing",15,10000);
+        assertThatThrownBy(()->new PostgresSearchService(missingRelease,policy(1)).search(null,null)).hasMessageContaining("validation is incomplete");
+        var smallLimit=new PostgresProperties(true,true,settings().url(),"dp_search_test","test-only-password","pg-test",15,1);
+        assertThatThrownBy(()->new PostgresSearchService(smallLimit,policy(1)).search(null,null)).hasMessageContaining("exceeds configured limit");
+        try(Connection connection=DriverManager.getConnection(settings().url(),"dp_search_test","test-only-password")) {
             assertThatThrownBy(()->connection.createStatement().execute("DELETE FROM hm.event"))
                     .isInstanceOf(SQLException.class);
         }
-        try(var app=SpringApplication.run(BdcDpCohortBuilderApplication.class,
+        try(var app=SpringApplication.run(new Class<?>[]{BdcDpCohortBuilderApplication.class, TestDisclosurePolicy.class}, new String[]{
                 "--server.port=0", "--search.enabled=false", "--harmonized.enabled=false",
                 "--postgres-search.enabled=true", "--postgres-search.synthetic-data-confirmed=true",
-                "--postgres-search.url="+settings(1).url(),"--postgres-search.username=dp_search_test",
-                "--postgres-search.password=test-only-password", "--postgres-search.release=pg-test","--postgres-search.min-count=1");
+                "--postgres-search.url="+settings().url(),"--postgres-search.username=dp_search_test",
+                "--postgres-search.password=test-only-password", "--postgres-search.release=pg-test"});
             var http=HttpClient.newHttpClient()) {
             int port=((WebServerApplicationContext)app).getWebServer().getPort();
             String path=app.getEnvironment().getRequiredProperty("spring.graphql.http.path");

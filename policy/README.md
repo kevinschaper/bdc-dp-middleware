@@ -230,6 +230,10 @@ separate decision is itself proposed.
   can change, such as thresholds, limits and enum choices. What each value means is in the
   descriptions in [`schema/policy.yaml`](../schema/policy.yaml).
 - **Versions.** Any change issues a new `policy_version`, including any change to `min_count`.
+- **The service reads the policy.** The build packages this file into the middleware's jar, and the
+  service takes `counting.min_count` and `policy_version` from it at startup (`DisclosurePolicy`). There
+  is no setting that overrides them, and the service refuses to start if `min_count` is below the
+  schema's floor of 10, so changing the threshold means changing this file and rebuilding.
 
 ## What the schema enforces
 

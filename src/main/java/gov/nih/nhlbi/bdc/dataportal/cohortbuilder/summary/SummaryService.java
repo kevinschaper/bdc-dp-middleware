@@ -1,5 +1,6 @@
 package gov.nih.nhlbi.bdc.dataportal.cohortbuilder.summary;
 
+import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.policy.DisclosurePolicy;
 import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.search.ElasticsearchTransport;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Service;
@@ -10,9 +11,9 @@ import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.summary.SummaryModels.SummaryR
 public class SummaryService {
     private final ElasticsearchTransport transport;
     private final SummaryResponseMapper mapper;
-    public SummaryService(ElasticsearchTransport transport, SummaryProperties properties) {
+    public SummaryService(ElasticsearchTransport transport, SummaryProperties properties, DisclosurePolicy policy) {
         this.transport = transport;
-        this.mapper = new SummaryResponseMapper(properties);
+        this.mapper = new SummaryResponseMapper(properties, policy);
     }
     public SummaryResponse summary() {
         return summary(null);

@@ -1,5 +1,6 @@
 package gov.nih.nhlbi.bdc.dataportal.cohortbuilder.summary;
 
+import gov.nih.nhlbi.bdc.dataportal.testsupport.TestDisclosurePolicy;
 import java.net.*;
 import java.net.http.*;
 import java.nio.charset.StandardCharsets;
@@ -46,10 +47,10 @@ class SummaryGraphQlTest {
             exchange.getResponseBody().write(response); exchange.close();
         });
         es.start();
-        try(var app=SpringApplication.run(BdcDpCohortBuilderApplication.class,
+        try(var app=SpringApplication.run(new Class<?>[]{BdcDpCohortBuilderApplication.class, TestDisclosurePolicy.class}, new String[]{
                 "--server.port=0","--harmonized.enabled=false","--search.enabled=true",
                 "--search.endpoint=http://127.0.0.1:"+es.getAddress().getPort(),"--search.index=participant_1",
-                "--summary.release=integration-test-release","--summary.min-count=1");
+                "--summary.release=integration-test-release"});
             var http=HttpClient.newHttpClient()) {
             int port= Objects.requireNonNull(((WebServerApplicationContext) app).getWebServer()).getPort();
             String path=app.getEnvironment().getRequiredProperty("spring.graphql.http.path");

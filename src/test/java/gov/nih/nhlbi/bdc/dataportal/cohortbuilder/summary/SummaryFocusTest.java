@@ -1,5 +1,6 @@
 package gov.nih.nhlbi.bdc.dataportal.cohortbuilder.summary;
 
+import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.policy.DisclosurePolicy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -11,7 +12,7 @@ import static org.assertj.core.api.Assertions.*;
 
 class SummaryFocusTest {
     private final JsonMapper json = JsonMapper.builder().build();
-    private final SummaryResponseMapper mapper = new SummaryResponseMapper(new SummaryProperties("test-release", 1));
+    private final SummaryResponseMapper mapper = new SummaryResponseMapper(new SummaryProperties("test-release"), new DisclosurePolicy(1, 1));
 
     private JsonNode focusedFixture() throws Exception {
         try (var input = getClass().getResourceAsStream("/summary/elasticsearch-response.json")) {
@@ -68,7 +69,7 @@ class SummaryFocusTest {
         var body = focusedFixture();
         var concept = (ObjectNode) body.at("/aggregations/studies/buckets/0/conditions/selected/concepts/buckets/0");
         String curie = concept.path("key").asString();
-        var suppressed = new SummaryResponseMapper(new SummaryProperties("test-release", 5)).map(body, List.of(), List.of(curie));
+        var suppressed = new SummaryResponseMapper(new SummaryProperties("test-release"), new DisclosurePolicy(1, 5)).map(body, List.of(), List.of(curie));
         assertThat(suppressed.studies().getFirst().conditions()).isEmpty();
         ((ObjectNode)body.at("/aggregations/studies/buckets/0/conditions/selected/concepts")).put("sum_other_doc_count", 1);
         assertThatThrownBy(() -> mapper.map(body, List.of(), List.of(curie))).hasMessageContaining("incomplete");

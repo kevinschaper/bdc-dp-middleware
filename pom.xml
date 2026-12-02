@@ -62,6 +62,19 @@
     </dependencies>
     <build>
         <finalName>app</finalName>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <!-- The disclosure policy is the service's only source of min_count (DisclosurePolicy). -->
+            <resource>
+                <directory>policy</directory>
+                <targetPath>policy</targetPath>
+                <includes>
+                    <include>disclosure-policy.yaml</include>
+                </includes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>

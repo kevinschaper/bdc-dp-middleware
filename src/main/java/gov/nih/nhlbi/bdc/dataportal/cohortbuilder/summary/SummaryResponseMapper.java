@@ -4,6 +4,7 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import tools.jackson.databind.JsonNode;
+import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.policy.DisclosurePolicy;
 import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.shared.ApiException;
 import static gov.nih.nhlbi.bdc.dataportal.cohortbuilder.shared.ApiException.Code.UPSTREAM_INVALID_RESPONSE;
 import static gov.nih.nhlbi.bdc.dataportal.cohortbuilder.summary.SummaryRows.*;
@@ -14,9 +15,9 @@ final class SummaryResponseMapper {
             "NATURAL_MOTHER", "NATURAL_SIBLING", "NATURAL_BROTHER", "NATURAL_SISTER", "NATURAL_CHILD", "BLOOD_RELATIVE");
     private final SummaryProperties properties;
     private final BigInteger minimum;
-    SummaryResponseMapper(SummaryProperties properties) {
+    SummaryResponseMapper(SummaryProperties properties, DisclosurePolicy policy) {
         this.properties = properties;
-        this.minimum = BigInteger.valueOf(properties.minCount());
+        this.minimum = BigInteger.valueOf(policy.minCount());
     }
     SummaryResponse map(JsonNode body) { return map(body, List.of()); }
     SummaryResponse map(JsonNode body, List<String> requiredIds) {
