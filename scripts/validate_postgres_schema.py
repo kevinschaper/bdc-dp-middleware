@@ -7,7 +7,7 @@ directory = ROOT / 'target/postgres-contract'
 missing = required - {p.stem for p in directory.glob('*.json')}
 if missing:
     raise SystemExit('Missing PostgreSQL integration outputs: ' + ', '.join(sorted(missing)))
-check = validator(ROOT / 'schema/summary.yaml', 'SummaryResponse')
+check = validator(ROOT / 'scripts/legacy-summary.yaml', 'SummaryResponse')
 for name in sorted(required):
     validate_file(check, directory / (name + '.json'))
 

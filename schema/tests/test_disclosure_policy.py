@@ -21,6 +21,7 @@ POLICY = ROOT / "policy" / "disclosure-policy.yaml"
 BDCHM = ROOT / "synthetic" / "bdchm.yaml"          # the data model facets report
 HM_INDEX = ROOT / "schema" / "db" / "hm_index.yaml"  # the database model facets may be computed from
 SUMMARY = ROOT / "schema" / "summary.yaml"           # the response schema facets are returned in
+PROFILES = ROOT / "schema" / "summary-profiles.yaml"  # the response contract each profile enforces
 INERT_STAGE_FIELDS = {"number", "available", "pool", "profile"}
 NUMERIC = {"integer", "decimal", "float", "double"}
 
@@ -170,6 +171,11 @@ def test_policy_passes_cross_object_checks():
 
 def test_facets_exist_in_the_data_model():
     assert model_problems(policy()) == []
+
+
+def test_every_named_profile_exists():
+    named = {s["profile"] for t in policy()["tiers"] for s in t["stages"]} - {"none"}
+    assert named <= set(load(PROFILES)["classes"])
 
 
 def test_identity_rule_is_a_bdchm_class():

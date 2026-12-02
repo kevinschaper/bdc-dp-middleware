@@ -1,0 +1,307 @@
+# Frozen copy of schema/summary.yaml before the disclosure fields moved to schema/summary-profiles.yaml
+# (study-palette 193-merge-disclosure-policy). The existing Elasticsearch and Postgres search paths
+# still emit min_count and suppressed_study_count, so their responses are validated against this
+# copy until they are replaced by responses validated against a profile. Do not extend it.
+id: https://w3id.org/tis-lab/study-palette/summary
+name: study_palette_summary
+title: Study Palette summary statistics
+description: Class-first summaries of a meta-analysis study. Each concept or value appears once, with counts for
+  each contributing study. Summary IDs remain stable within a release. Filter determines who is counted; focus determines
+  which concepts are described. Age and demographics are always summarized. The overview has no filter or focus
+  and supplies the unfiltered study denominators. Clients may sum reported study counts; this is not a distinct-person
+  union across studies. Omitted or suppressed contributions are not zero. Race values can overlap. Repeated measurements
+  use the most recent value; ontology rollups remain out of scope. Summary classes extend BDCHM, and participant-level
+  records remain separate.
+license: MIT
+prefixes:
+  linkml: https://w3id.org/linkml/
+  palette: https://w3id.org/tis-lab/study-palette/
+default_prefix: palette
+default_range: string
+imports:
+- linkml:types
+- ../synthetic/bdchm
+- ../schema/terms
+classes:
+  Summary:
+    mixin: true
+    description: A facet or value with per-study contributions and a stable summary ID.
+    slots:
+    - id
+    - record_count
+    - values
+    - studies
+  Binned:
+    mixin: true
+    description: A bin [bin_low, bin_high); either end may be left open.
+    slots:
+    - bin_low
+    - bin_high
+    - bin_unit
+  ParticipantSummary:
+    is_a: Participant
+    mixins:
+    - Summary
+    - Binned
+    description: Participants by age_at_index, binned.
+    slots:
+    - summarized_slot
+    slot_usage:
+      associated_person:
+        required: false
+      member_of_research_study:
+        required: false
+      values:
+        range: ParticipantSummary
+  DemographySummary:
+    is_a: Demography
+    mixins:
+    - Summary
+    description: Participants by sex, race, or ethnicity.
+    slots:
+    - summarized_slot
+    slot_usage:
+      associated_participant:
+        required: false
+      values:
+        range: DemographySummary
+  ConditionSummary:
+    is_a: Condition
+    mixins:
+    - Summary
+    description: Participants with a condition recorded, by condition_status.
+    slot_usage:
+      associated_participant:
+        required: false
+      condition_provenance:
+        required: false
+      condition_status:
+        required: false
+      relationship_to_participant:
+        required: false
+      values:
+        range: ConditionSummary
+  ProcedureSummary:
+    is_a: Procedure
+    mixins:
+    - Summary
+    description: Participants with a procedure recorded, by procedure_status.
+    slot_usage:
+      associated_participant:
+        required: false
+      procedure_provenance:
+        required: false
+      procedure_status:
+        required: false
+      values:
+        range: ProcedureSummary
+  DrugExposureSummary:
+    is_a: DrugExposure
+    mixins:
+    - Summary
+    description: Participants with a drug exposure recorded.
+    slot_usage:
+      associated_participant:
+        required: false
+      exposure_provenance:
+        required: false
+      values:
+        range: DrugExposureSummary
+  MeasurementObservationSummary:
+    is_a: MeasurementObservation
+    mixins:
+    - Summary
+    - Binned
+    description: Participants with a measurement recorded, by bin of value_quantity. range_low and range_high keep
+      their BDCHM meaning (a lab's reference range) and are not bins.
+    slot_usage:
+      associated_participant:
+        required: false
+      values:
+        range: MeasurementObservationSummary
+  StudySummary:
+    description: Matching participant count for one BDCHM ResearchStudy. On the unfiltered overview this is the
+      study denominator; name is an optional display label.
+    slots:
+    - research_study
+    - name
+    - participant_count
+  SummaryResponse:
+    tree_root: true
+    description: Class-first description of the participants matching the filter, with study totals and a term dictionary.
+    slots:
+    - release
+    - focus
+    - filter
+    - min_count
+    - terms
+    - relations
+    - research_studies
+    - studies
+    - records
+    - seed
+    - summary
+    - suppressed_study_count
+    slot_usage:
+      studies:
+        range: StudySummary
+  ParticipantRecords:
+    description: Participant-level records, kept apart from summaries.
+    attributes:
+      record_conditions:
+        description: Condition records.
+        range: Condition
+        multivalued: true
+        inlined_as_list: true
+      record_demographics:
+        description: Demography records.
+        range: Demography
+        multivalued: true
+        inlined_as_list: true
+      record_measurements:
+        description: MeasurementObservation records.
+        range: MeasurementObservation
+        multivalued: true
+        inlined_as_list: true
+  StudyContribution:
+    description: Matching participants within one study for the containing facet or value.
+    slots:
+    - research_study
+    - participant_count
+  SummaryFacets:
+    description: Class-based arrays. Omitted classes are unavailable; an empty array has no reportable entries.
+    slots:
+    - participants
+    - demographics
+    - conditions
+    - procedures
+    - drug_exposures
+    - measurements
+slots:
+  participant_count:
+    description: How many participants match.
+    range: integer
+    required: true
+    minimum_value: 0
+  record_count:
+    description: How many records match.
+    range: integer
+    minimum_value: 0
+  values:
+    description: The summary split by value. Each value repeats its parent's concept.
+    range: Summary
+    multivalued: true
+    inlined: true
+    inlined_as_list: true
+  summarized_slot:
+    description: The BDCHM slot summarized, for classes with no concept slot.
+    range: SummarizedSlotEnum
+    required: true
+  bin_low:
+    description: Lower bound, inclusive.
+    range: decimal
+  bin_high:
+    description: Upper bound, exclusive.
+    range: decimal
+  bin_unit:
+    description: Unit of the bounds, which may differ from the stored value's (ages are stored in days).
+    range: UnitOfMeasurementEnum
+  research_study:
+    description: The study counted.
+    range: ResearchStudy
+    inlined: false
+    required: true
+  release:
+    description: The index release counted. Responses merge only within a release.
+    required: true
+  focus:
+    description: The concepts to describe. Each is summarized in every study that records it, along with the terms
+      related to it. The filter, not the focus, decides who is counted. The overview has none.
+    range: Term
+    multivalued: true
+    inlined: false
+  filter:
+    description: Ids of the summaries every participant counted must match. Each study's participant_count is how
+      many of its participants pass.
+    range: Summary
+    multivalued: true
+    inlined: false
+  min_count:
+    description: The smallest count reported. Smaller counts are left out.
+    range: integer
+    required: true
+    minimum_value: 1
+  terms:
+    description: Term dictionary keyed by CURIE; the key supplies the Term identifier.
+    range: Term
+    multivalued: true
+    inlined_as_list: false
+    inlined: true
+  relations:
+    description: Links between terms beyond their hierarchy.
+    range: TermRelation
+    multivalued: true
+    inlined_as_list: true
+  research_studies:
+    description: The studies counted.
+    range: ResearchStudy
+    multivalued: true
+    inlined_as_list: true
+  studies:
+    description: Per-study contributions; the response root instead contains StudySummary entries.
+    range: StudyContribution
+    multivalued: true
+    inlined_as_list: true
+    inlined: true
+  participants:
+    range: ParticipantSummary
+    multivalued: true
+    inlined_as_list: true
+  demographics:
+    range: DemographySummary
+    multivalued: true
+    inlined_as_list: true
+  conditions:
+    range: ConditionSummary
+    multivalued: true
+    inlined_as_list: true
+  procedures:
+    range: ProcedureSummary
+    multivalued: true
+    inlined_as_list: true
+  drug_exposures:
+    range: DrugExposureSummary
+    multivalued: true
+    inlined_as_list: true
+  measurements:
+    range: MeasurementObservationSummary
+    multivalued: true
+    inlined_as_list: true
+  records:
+    description: Participant-level records, for callers authorized to see them.
+    range: ParticipantRecords
+    inlined: true
+  seed:
+    description: Optional legacy search-text echo. Focus identifies concepts; seed is absent for page load.
+    range: string
+    required: false
+  name:
+    description: Study display name when available.
+    range: string
+  summary:
+    range: SummaryFacets
+    inlined: true
+    required: true
+    description: Class-first facets for this response.
+  suppressed_study_count:
+    description: Number of matching studies omitted from the root study list because their counts are below min_count.
+      This is not a participant count.
+    range: integer
+    minimum_value: 0
+enums:
+  SummarizedSlotEnum:
+    permissible_values:
+      sex: null
+      race: null
+      ethnicity: null
+      age_at_index: null

@@ -8,7 +8,7 @@ import copy
 class SchemaValidationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.summary = validator(ROOT / 'schema/summary.yaml', 'SummaryResponse')
+        cls.summary = validator(ROOT / 'scripts/legacy-summary.yaml', 'SummaryResponse')
     def test_summary_required_values_and_unknown_fields(self):
         valid = {'release': 'test-release', 'min_count': 1, 'summary': {}, 'studies': []}
         self.assertTrue(self.summary.is_valid(valid))
@@ -23,7 +23,7 @@ class SchemaValidationTests(unittest.TestCase):
             self.assertNotIn(removed, self.summary.schema.get('$defs', {}))
     def test_unknown_target_class_fails(self):
         with self.assertRaises(ValueError):
-            validator(ROOT / 'schema/summary.yaml', 'MadeUpRoot')
+            validator(ROOT / 'scripts/legacy-summary.yaml', 'MadeUpRoot')
 
     def test_focus_replaces_seed_in_serialized_contract(self):
         valid = {'release': 'test-release', 'min_count': 1, 'summary': {}, 'focus': ['MONDO:0005148'], 'studies': []}

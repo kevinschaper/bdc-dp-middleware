@@ -20,20 +20,31 @@ INSERT INTO hm.public_summary
   (release, filter_terms, total_status, total_count, listed_studies, suppressed_study_count, facets)
 VALUES
   ('pr_public_summary_test', ARRAY[]::text[], 'REPORTED', 1200, ARRAY['study-2','study-1'], 0,
-   '{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED", "participant_count": 1180,
-                       "values": [{"sex": "FEMALE", "participant_count": 610, "count_mode": "OBFUSCATED"},
-                                  {"sex": "MALE", "participant_count": 570, "count_mode": "OBFUSCATED"},
-                                  {"sex": "UNKNOWN", "count_mode": "OBFUSCATED"}]}],
-     "participants": [{"summarized_slot": "age_at_index", "count_mode": "OBFUSCATED",
-                       "values": [{"bin_low": 40, "bin_high": 50, "bin_unit": "a",
-                                   "participant_count": 300, "count_mode": "OBFUSCATED"},
-                                  {"bin_low": 90, "bin_unit": "a", "count_mode": "OBFUSCATED"}]}]}'),
+   '{"demographics": [{"id": "s/sex", "summarized_slot": "sex", "count_mode": "OBFUSCATED",
+                       "count_status": "REPORTED", "participant_count": 1180,
+                       "values": [{"id": "s/sex/F", "summarized_slot": "sex", "sex": "FEMALE", "count_mode": "OBFUSCATED",
+                                   "count_status": "REPORTED", "participant_count": 610},
+                                  {"id": "s/sex/M", "summarized_slot": "sex", "sex": "MALE", "count_mode": "OBFUSCATED",
+                                   "count_status": "REPORTED", "participant_count": 570},
+                                  {"id": "s/sex/U", "summarized_slot": "sex", "sex": "UNKNOWN", "count_mode": "OBFUSCATED",
+                                   "count_status": "BELOW_MIN_COUNT"}]}],
+     "participants": [{"id": "s/age", "summarized_slot": "age_at_index", "count_mode": "OBFUSCATED",
+                       "count_status": "WITHHELD",
+                       "values": [{"id": "s/age/40", "summarized_slot": "age_at_index", "bin_low": 40, "bin_high": 50,
+                                   "bin_unit": "a", "count_mode": "OBFUSCATED", "count_status": "REPORTED",
+                                   "participant_count": 300},
+                                  {"id": "s/age/90", "summarized_slot": "age_at_index", "bin_low": 90, "bin_unit": "a",
+                                   "count_mode": "OBFUSCATED", "count_status": "BELOW_MIN_COUNT"}]}]}'),
   ('pr_public_summary_test', ARRAY['HP:1'], 'REPORTED', 20, ARRAY['study-2','study-1'], 1,
-   '{"demographics": [{"summarized_slot": "race", "count_mode": "OBFUSCATED",
-                       "values": [{"race": "WHITE", "participant_count": 12, "count_mode": "OBFUSCATED"}]}]}'),
+   '{"demographics": [{"id": "s/race", "summarized_slot": "race", "count_mode": "OBFUSCATED",
+                       "count_status": "WITHHELD",
+                       "values": [{"id": "s/race/W", "summarized_slot": "race", "race": ["WHITE"],
+                                   "count_mode": "OBFUSCATED", "count_status": "REPORTED", "participant_count": 12}]}]}'),
   ('pr_public_summary_test', ARRAY['HP:1','MONDO:1'], 'REPORTED', 15, ARRAY['study-1'], 0,
-   '{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED",
-                       "values": [{"sex": "FEMALE", "count_mode": "OBFUSCATED"}]}]}'),
+   '{"demographics": [{"id": "s/sex", "summarized_slot": "sex", "count_mode": "OBFUSCATED",
+                       "count_status": "BELOW_MIN_COUNT",
+                       "values": [{"id": "s/sex/F", "summarized_slot": "sex", "sex": "FEMALE",
+                                   "count_mode": "OBFUSCATED", "count_status": "BELOW_MIN_COUNT"}]}]}'),
   ('pr_public_summary_test', ARRAY['HP:1','HP:2'], 'WITHHELD', NULL, ARRAY[]::text[], 2, '{}'),
   ('pr_public_summary_test', ARRAY['HP:2'], 'BELOW_MIN_COUNT', NULL, ARRAY[]::text[], 2, DEFAULT);
 
@@ -87,33 +98,41 @@ BEGIN
   END LOOP;
 END $$;
 
--- Facets that are not the public response's shape, or that carry what only a counting response may.
+-- Facets that TotalsSummaryResponse would reject, or that carry what only a counting response may.
+-- Each case changes one thing in a valid facets object.
 DO $$
-DECLARE bad_facets text;
+DECLARE
+  base jsonb := '{"demographics": [{"id": "s/sex", "summarized_slot": "sex", "count_mode": "OBFUSCATED",
+                   "count_status": "REPORTED", "participant_count": 30,
+                   "values": [{"id": "s/sex/F", "summarized_slot": "sex", "sex": "FEMALE",
+                               "count_mode": "OBFUSCATED", "count_status": "REPORTED", "participant_count": 18}]}]}';
+  bad_facets jsonb;
 BEGIN
+  IF NOT hm.valid_public_facets(base) THEN
+    RAISE EXCEPTION 'The base facets object is not valid';
+  END IF;
   FOR bad_facets IN SELECT f FROM (VALUES
-    ('[]'),                                                                       -- not an object
-    ('{"households": []}'),                                                       -- not a SummaryFacets slot
-    ('{"demographics": {}}'),                                                     -- not an array
-    ('{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED"}]}'),  -- no values
-    ('{"demographics": [{"summarized_slot": "sex", "values": []}]}'),             -- no count_mode
-    ('{"demographics": [{"summarized_slot": "sex", "count_mode": "EXACT", "values": []}]}'),
-    ('{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED", "values": [],
-                         "studies": []}]}'),                                      -- per-study counts
-    ('{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED", "values": [],
-                         "record_count": 4}]}'),                                  -- record_count
-    ('{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED", "values": [],
-                         "outside_scope": {}}]}'),                                -- an exact-scope split
-    ('{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED",
-                         "values": [{"sex": "FEMALE", "participant_count": -1, "count_mode": "OBFUSCATED"}]}]}'),
-    ('{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED",
-                         "values": [{"sex": "FEMALE", "participant_count": 12.5, "count_mode": "OBFUSCATED"}]}]}'),
-    ('{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED",
-                         "values": [{"sex": "FEMALE", "participant_count": "12", "count_mode": "OBFUSCATED"}]}]}'),
-    ('{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED",
-                         "values": [{"participant_count": 12, "count_mode": "OBFUSCATED"}]}]}'),  -- unnamed value
-    ('{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED",
-                         "values": [{"sex": "FEMALE", "count_mode": "OBFUSCATED", "values": []}]}]}')  -- nested
+    ('[]'::jsonb),                                                                    -- not an object
+    ('{"households": []}'::jsonb),                                                    -- not a SummaryFacets slot
+    ('{"demographics": {}}'::jsonb),                                                  -- not an array
+    (base #- '{demographics,0,values}'),                                              -- no values
+    (base #- '{demographics,0,id}'),                                                  -- no id
+    (base #- '{demographics,0,values,0,id}'),
+    (base #- '{demographics,0,count_mode}'),                                          -- no count_mode
+    (jsonb_set(base, '{demographics,0,count_mode}', '"EXACT"')),
+    (base #- '{demographics,0,count_status}'),                                        -- no count_status
+    (jsonb_set(base, '{demographics,0,values,0,count_status}', '"LISTED"')),          -- not a total status
+    (base #- '{demographics,0,values,0,participant_count}'),                          -- REPORTED without a count
+    (jsonb_set(base, '{demographics,0,values,0,count_status}', '"BELOW_MIN_COUNT"')), -- a count it says is absent
+    (jsonb_set(base, '{demographics,0,values,0,count_status}', '"WITHHELD"')),
+    (jsonb_set(base, '{demographics,0,participant_count}', '-1')),
+    (jsonb_set(base, '{demographics,0,participant_count}', '12.5')),
+    (jsonb_set(base, '{demographics,0,participant_count}', '"12"')),
+    (jsonb_set(base, '{demographics,0,studies}', '[]')),                              -- per-study counts
+    (jsonb_set(base, '{demographics,0,record_count}', '4')),
+    (jsonb_set(base, '{demographics,0,outside_scope}', '{}')),                        -- an exact-scope split
+    (base #- '{demographics,0,values,0,sex}' #- '{demographics,0,values,0,summarized_slot}'),  -- unnamed value
+    (jsonb_set(base, '{demographics,0,values,0,values}', '[]'))                       -- nested values
   ) AS bad(f)
   LOOP
     PERFORM pg_temp.expect_check_failure(format(
@@ -135,7 +154,8 @@ SELECT pg_temp.expect_check_failure($q$INSERT INTO hm.public_summary VALUES
 -- A row whose total is not reported carries no facets.
 SELECT pg_temp.expect_check_failure($q$INSERT INTO hm.public_summary VALUES
   ('pr_public_summary_test',ARRAY['HP:3'],'WITHHELD',NULL,ARRAY[]::text[],0,
-   '{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED", "values": []}]}')$q$);
+   '{"demographics": [{"id": "s/sex", "summarized_slot": "sex", "count_mode": "OBFUSCATED",
+                       "count_status": "WITHHELD", "values": []}]}')$q$);
 
 -- New release check names are accepted.
 INSERT INTO hm.release_check VALUES
@@ -146,8 +166,8 @@ INSERT INTO hm.release_check VALUES
 SET LOCAL ROLE rebuild_job;
 INSERT INTO hm.public_summary VALUES
   ('pr_public_summary_test',ARRAY['HP:3'],'REPORTED',20,ARRAY[]::text[],0,
-   '{"demographics": [{"summarized_slot": "ethnicity", "count_mode": "OBFUSCATED",
-                       "values": [{"ethnicity": "HISPANIC_OR_LATINO", "count_mode": "OBFUSCATED"}]}]}');
+   '{"demographics": [{"id": "s/ethnicity", "summarized_slot": "ethnicity", "count_mode": "OBFUSCATED",
+                       "count_status": "BELOW_MIN_COUNT", "values": []}]}');
 
 SET LOCAL ROLE api_public;
 DO $$

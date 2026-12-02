@@ -31,8 +31,9 @@ $$;
 REVOKE ALL ON FUNCTION hm.valid_public_identifiers(text[], boolean) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION hm.valid_public_identifiers(text[], boolean) TO rebuild_job;
 
--- One facet entry or value as a public response carries it: an OBFUSCATED count or none (not
--- reported), and nothing only a counting response may carry.
+-- One facet entry or value as TotalsSummaryResponse (schema/summary-profiles.yaml) requires it: a
+-- summary id, count_mode OBFUSCATED, and a count_status that says whether participant_count is
+-- there (REPORTED) or why not (BELOW_MIN_COUNT, WITHHELD); nothing only a counting response carries.
 CREATE FUNCTION hm.valid_public_count(p_entry jsonb)
 RETURNS boolean
 LANGUAGE sql IMMUTABLE
@@ -40,12 +41,20 @@ SET search_path = pg_catalog
 AS $$
   SELECT jsonb_typeof(p_entry) = 'object'
     AND NOT (p_entry ?| ARRAY['studies', 'record_count', 'records', 'outside_scope'])
+    AND jsonb_typeof(p_entry -> 'id') IS NOT DISTINCT FROM 'string'
+    AND btrim(coalesce(p_entry ->> 'id', '')) <> ''
     AND p_entry ->> 'count_mode' IS NOT DISTINCT FROM 'OBFUSCATED'
-    AND CASE
-          WHEN NOT p_entry ? 'participant_count' THEN true
-          WHEN jsonb_typeof(p_entry -> 'participant_count') <> 'number' THEN false
-          ELSE (p_entry ->> 'participant_count')::numeric >= 0
-               AND (p_entry ->> 'participant_count')::numeric = trunc((p_entry ->> 'participant_count')::numeric)
+    AND CASE p_entry ->> 'count_status'
+          WHEN 'REPORTED' THEN
+            jsonb_typeof(p_entry -> 'participant_count') IS NOT DISTINCT FROM 'number'
+            AND CASE WHEN jsonb_typeof(p_entry -> 'participant_count') = 'number'
+                     THEN (p_entry ->> 'participant_count')::numeric >= 0
+                          AND (p_entry ->> 'participant_count')::numeric
+                              = trunc((p_entry ->> 'participant_count')::numeric)
+                     ELSE false END
+          WHEN 'BELOW_MIN_COUNT' THEN NOT p_entry ? 'participant_count'
+          WHEN 'WITHHELD' THEN NOT p_entry ? 'participant_count'
+          ELSE false
         END
 $$;
 REVOKE ALL ON FUNCTION hm.valid_public_count(jsonb) FROM PUBLIC;
@@ -85,7 +94,7 @@ BEGIN
         END IF;
         -- A value names what it counts (a slot value or bin bounds) and does not nest further.
         IF val ? 'values'
-           OR (val - ARRAY['id', 'summarized_slot', 'participant_count', 'count_mode']) = '{}'::jsonb THEN
+           OR (val - ARRAY['id', 'summarized_slot', 'participant_count', 'count_mode', 'count_status']) = '{}'::jsonb THEN
           RETURN false;
         END IF;
       END LOOP;

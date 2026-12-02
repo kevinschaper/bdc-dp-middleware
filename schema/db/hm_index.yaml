@@ -536,11 +536,12 @@ classes:
       facets:
         required: true
         description: >-
-          The row's facets as JSON, in the response's class-first shape: the object a response returns as
-          summary (SummaryFacets in the summary schema), keyed by its class slots (demographics, participants,
-          ...). Each facet entry is the summary class of its data model slot, with summarized_slot and values;
-          each value names its slot value (for example "sex": "FEMALE") or bin bounds, and carries an
-          OBFUSCATED participant_count, or none when it is not reported. Facets are breakdowns of the row,
+          The row's facets as JSON, in the response's class-first shape: the object TotalsSummaryResponse
+          (schema/summary-profiles.yaml) returns as summary, keyed by its class slots (demographics, participants,
+          ...). Each facet entry is the summary class of its data model slot, with an id, summarized_slot and
+          values; each value names its slot value (for example "sex": "FEMALE") or bin bounds. Every entry and
+          value has count_mode OBFUSCATED and a count_status: REPORTED with a participant_count, or
+          BELOW_MIN_COUNT or WITHHELD without one. Facets are breakdowns of the row,
           not terms, and do not count toward max_terms. Empty ({}) when the total is not REPORTED.
         annotations:
           derivation: >-

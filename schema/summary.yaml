@@ -2,12 +2,13 @@ id: https://w3id.org/tis-lab/study-palette/summary
 name: study_palette_summary
 title: Study Palette summary statistics
 description: Class-first summaries of a meta-analysis study. Each concept or value appears once, with counts for
-  each contributing study. Summary IDs remain stable within a release. Filter determines who is counted; focus determines
-  which concepts are described. Age and demographics are always summarized. The overview has no filter or focus
-  and supplies the unfiltered study denominators. Clients may sum reported study counts; this is not a distinct-person
-  union across studies. Omitted or suppressed contributions are not zero. Race values can overlap. Repeated measurements
-  use the most recent value; ontology rollups remain out of scope. Summary classes extend BDCHM, and participant-level
-  records remain separate.
+  each contributing study. Summary IDs remain stable within a release. Age and demographics are always summarized.
+  This schema describes the data itself, with exact counts and no disclosure controls; a study with no participants
+  matching a summary has no contribution to it. A participant is one BDCHM Participant, an enrollment, so sums of
+  study counts are study-participant counts, not a distinct-person union across studies. Race values can overlap.
+  Repeated measurements use the most recent value; ontology rollups remain out of scope. Summary classes extend
+  BDCHM, and participant-level records remain separate. What a caller may receive is defined by the disclosure
+  profiles in summary-profiles.yaml, which add count modes, statuses, thresholds and suppression to these classes.
 license: MIT
 prefixes:
   linkml: https://w3id.org/linkml/
@@ -27,6 +28,7 @@ classes:
     - record_count
     - values
     - studies
+    - participant_count
   Binned:
     mixin: true
     description: A bin [bin_low, bin_high); either end may be left open.
@@ -122,6 +124,10 @@ classes:
     - research_study
     - name
     - participant_count
+    - consent_group
+    slot_usage:
+      participant_count:
+        required: true
   SummaryResponse:
     tree_root: true
     description: Class-first description of the participants matching the filter, with study totals and a term dictionary.
@@ -129,7 +135,6 @@ classes:
     - release
     - focus
     - filter
-    - min_count
     - terms
     - relations
     - research_studies
@@ -137,7 +142,7 @@ classes:
     - records
     - seed
     - summary
-    - suppressed_study_count
+    - participant_count
     slot_usage:
       studies:
         range: StudySummary
@@ -164,8 +169,12 @@ classes:
     slots:
     - research_study
     - participant_count
+    - consent_group
+    slot_usage:
+      participant_count:
+        required: true
   SummaryFacets:
-    description: Class-based arrays. Omitted classes are unavailable; an empty array has no reportable entries.
+    description: Class-based arrays. Omitted classes are unavailable; an empty array has no entries.
     slots:
     - participants
     - demographics
@@ -175,9 +184,10 @@ classes:
     - measurements
 slots:
   participant_count:
-    description: How many participants match.
+    description: How many participants match. Required on study entries and contributions; optional on a response
+      or a facet, where it is the total across every study.
     range: integer
-    required: true
+    required: false
     minimum_value: 0
   record_count:
     description: How many records match.
@@ -222,11 +232,6 @@ slots:
     range: Summary
     multivalued: true
     inlined: false
-  min_count:
-    description: The smallest count reported. Smaller counts are left out.
-    range: integer
-    required: true
-    minimum_value: 1
   terms:
     description: Term dictionary keyed by CURIE; the key supplies the Term identifier.
     range: Term
@@ -274,7 +279,7 @@ slots:
     multivalued: true
     inlined_as_list: true
   records:
-    description: Participant-level records, for callers authorized to see them.
+    description: Participant-level records about the participants counted.
     range: ParticipantRecords
     inlined: true
   seed:
@@ -289,11 +294,10 @@ slots:
     inlined: true
     required: true
     description: Class-first facets for this response.
-  suppressed_study_count:
-    description: Number of matching studies omitted from the root study list because their counts are below min_count.
-      This is not a participant count.
-    range: integer
-    minimum_value: 0
+  consent_group:
+    description: Stable consent-group identifier of the participants counted, from the release; not inferred from a
+      study ID.
+    range: uriorcurie
 enums:
   SummarizedSlotEnum:
     permissible_values:

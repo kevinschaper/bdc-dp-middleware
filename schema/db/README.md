@@ -97,9 +97,12 @@ view; nothing else writes `catalog.term_availability`.
 ### Facets
 
 Each row with a `REPORTED` total carries its facets in `facets` (`jsonb`), in
-the response's class-first shape: exactly the object a summary response
-returns as `summary`, so the middleware serves it as stored. The policy
-decides which facets exist and where:
+the response's class-first shape: exactly the object `TotalsSummaryResponse`
+([`schema/summary-profiles.yaml`](../summary-profiles.yaml)) returns as
+`summary`, so the middleware serves it as stored.
+[`test_public_summary_rows.py`](../tests/test_public_summary_rows.py) validates
+the [example rows](examples/public_summary_rows.json) against that profile.
+The policy decides which facets exist and where:
 
 - `facets` declares every allowed facet, each a data model slot
   (`Demography.sex`) with values from its enum (`SexEnum`) or from bins.
@@ -112,22 +115,29 @@ Facets are breakdowns of a row, not terms: they do not count toward
 is not `REPORTED` has no facets (`{}`).
 
 ```json
-{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED", "participant_count": 1180,
-                   "values": [{"sex": "FEMALE", "participant_count": 610, "count_mode": "OBFUSCATED"},
-                              {"sex": "UNKNOWN", "count_mode": "OBFUSCATED"}]}],
- "participants": [{"summarized_slot": "age_at_index", "count_mode": "OBFUSCATED",
-                   "values": [{"bin_low": 40, "bin_high": 50, "bin_unit": "a",
-                               "participant_count": 300, "count_mode": "OBFUSCATED"}]}]}
+{"demographics": [{"id": "bdcdp:summary/sex", "summarized_slot": "sex", "count_mode": "OBFUSCATED",
+                   "count_status": "REPORTED", "participant_count": 1180,
+                   "values": [{"id": "bdcdp:summary/sex/FEMALE", "summarized_slot": "sex", "sex": "FEMALE",
+                               "count_mode": "OBFUSCATED", "count_status": "REPORTED", "participant_count": 610},
+                              {"id": "bdcdp:summary/sex/UNKNOWN", "summarized_slot": "sex", "sex": "UNKNOWN",
+                               "count_mode": "OBFUSCATED", "count_status": "BELOW_MIN_COUNT"}]}],
+ "participants": [{"id": "bdcdp:summary/age", "summarized_slot": "age_at_index", "count_mode": "OBFUSCATED",
+                   "count_status": "WITHHELD",
+                   "values": [{"id": "bdcdp:summary/age/40-50", "summarized_slot": "age_at_index",
+                               "bin_low": 40, "bin_high": 50, "bin_unit": "a", "count_mode": "OBFUSCATED",
+                               "count_status": "REPORTED", "participant_count": 300}]}]}
 ```
 
-A value with no `participant_count` is not reported (below `min_count` or
-withheld). A facet's own `participant_count` counts participants with the slot
-recorded; the rest are "not recorded", and complementary suppression protects
+Every facet and value has a stable summary `id`, `count_mode: OBFUSCATED`, and
+a `count_status`: `REPORTED` with a `participant_count`, or `BELOW_MIN_COUNT`
+or `WITHHELD` without one. A facet's own `participant_count` counts
+participants with the slot recorded; the rest are "not recorded", and complementary suppression protects
 that part against the row's total. For a multivalued slot such as race, values
 overlap, so only recorded against not recorded is protected.
 
-`public_summary_facets_valid` checks the shape: a `SummaryFacets` key, facet
-entries with values, `OBFUSCATED` counts that are whole and nonnegative, and
+`public_summary_facets_valid` checks that shape in the table: a
+`SummaryFacets` key, facet entries with values, an `id`, `OBFUSCATED` counts
+that are whole and nonnegative and agree with their `count_status`, and
 nothing only a counting response carries (`studies`, `record_count`,
 `outside_scope`). Which facets and values a row may carry depends on the
 policy and the pinned data model, so the `public_facets` release check
