@@ -160,7 +160,10 @@ only how many terms a row's filter combines.
   and either the enum its values come from (`values: ENUM`, `enum: SexEnum`) or how to bin it
   (`values: BINNED`, with `bins`). Any enum-ranged slot of the data model can be declared, not
   only demography, as long as the response schema has a summary class for its class. A facet not
-  declared here can't be computed.
+  declared here can't be computed. For demography and age, the slot's name is also the value the
+  response reports in `summarized_slot`, so it must be in `SummarizedSlotEnum` in
+  [`schema/summary.yaml`](../schema/summary.yaml): `Demography.sex` comes back as
+  `summarized_slot: sex`, and `Participant.age_at_index` as `summarized_slot: age_at_index`.
 - **`public_summary.facets` chooses what the fixed public table computes** on every row with a
   reported total: the overview row and every one- and two-term row.
 - **`overview.facets` chooses what the overview shows**, and must be within
@@ -195,8 +198,8 @@ Fixed protections, in [`schema/policy.yaml`](../schema/policy.yaml) and not sett
 | Setting | Value | Meaning |
 |---|---|---|
 | `obfuscation` | `GLOBAL` | Every tier sees the same obfuscated overview. `TIER` would give the authorized tier a live exact overview within exact scope; `NONE` adds no noise but still suppresses |
-| `study_count` | `EXACT` | The number of contributing studies is shown exactly |
-| `studies` | `LISTED_FROM_CATALOG` | Contributing studies are listed from the catalog, without counts |
+| `study_count` | `EXACT` | The number of contributing studies, the length of that list, is exact |
+| `studies` | `LISTED_FROM_CATALOG` | Every contributing study is listed in the overview row's `listed_studies`, whatever its size, without counts; none is counted as suppressed |
 | `study_denominators` | `NONE` (pending committee decision) | No per-study totals. `PUBLISHED_ENROLLMENT` would show published enrollment; `OBFUSCATED` would show obfuscated totals from the data, and needs noise |
 | `facets` | sex, race, ethnicity, age | The declared facets shown; within `public_summary.facets` |
 | `recompute_on` | `RELEASE`, `ELIGIBILITY_CHANGE` | Both are required: a consent group's eligibility changing recomputes the overview, and none is served while it is stale |
@@ -214,7 +217,9 @@ decision per group is what applies.
 | GSO | Review | Deny | Review |
 | NPUNCU | Allow | Allow | Review |
 
-Discovery counts as a separate decision is itself proposed.
+Each group's decision is stored in `catalog.consent_group_eligibility` as
+`discovery_count_eligible`, `exact_count_eligible` and `sharing_eligible`. Discovery counts as a
+separate decision is itself proposed.
 
 ## Conventions
 

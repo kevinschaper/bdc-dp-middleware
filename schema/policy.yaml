@@ -195,9 +195,11 @@ classes:
       differencing, so it would add little.
     slot_usage:
       limit_type:
-        equals_string_in: [RATE_LIMIT]
+        any_of:
+          - equals_string: RATE_LIMIT
       keyed_by:
-        equals_string_in: [NETWORK_ADDRESS]
+        any_of:
+          - equals_string: NETWORK_ADDRESS
 
   OverlapCheck:
     description: >-
@@ -230,7 +232,8 @@ classes:
       check compares against every set released, from any caller.
     slot_usage:
       scope:
-        equals_string: GLOBAL
+        any_of:
+          - equals_string: GLOBAL
 
   Tier:
     abstract: true
@@ -267,9 +270,11 @@ classes:
       rate only, and are protected by a global overlap check.
     slot_usage:
       name:
-        equals_string: public
+        any_of:
+          - equals_string: public
       accountability:
-        equals_string: NONE
+        any_of:
+          - equals_string: NONE
       exact_scope:
         value_presence: ABSENT
       limits:
@@ -288,9 +293,11 @@ classes:
       their limits include a QUERY_BUDGET is checked by schema/tests/test_disclosure_policy.py.
     slot_usage:
       name:
-        equals_string: authenticated
+        any_of:
+          - equals_string: authenticated
       accountability:
-        equals_string: RAS_ACCOUNT
+        any_of:
+          - equals_string: RAS_ACCOUNT
       exact_scope:
         value_presence: ABSENT
       limits:
@@ -308,9 +315,11 @@ classes:
       QUERY_BUDGET is checked by schema/tests/test_disclosure_policy.py.
     slot_usage:
       name:
-        equals_string: authorized
+        any_of:
+          - equals_string: authorized
       accountability:
-        equals_string: RAS_ACCOUNT_WITH_VISAS
+        any_of:
+          - equals_string: RAS_ACCOUNT_WITH_VISAS
       exact_scope:
         required: true
       relaxed_queries_outside_scope:
@@ -467,15 +476,23 @@ classes:
       filterable, and no cohort charts or listings.
     slot_usage:
       pool:
-        equals_string_in: [none, api_search, api_public]
+        any_of:
+          - equals_string: none
+          - equals_string: api_search
+          - equals_string: api_public
       profile:
-        equals_string_in: [none, TotalsSummaryResponse]
+        any_of:
+          - equals_string: none
+          - equals_string: TotalsSummaryResponse
       operators:
-        equals_string_in: [all]
+        any_of:
+          - equals_string: all
       numeric_ranges:
-        equals_string_in: [BIN_EDGES]
+        any_of:
+          - equals_string: BIN_EDGES
       stigmatizing_terms:
-        equals_string_in: [SHOWN_NOT_FILTERABLE]
+        any_of:
+          - equals_string: SHOWN_NOT_FILTERABLE
     # One rule per field: LinkML's JSON Schema output merges several ABSENT slots on one class into
     # a single "not all of these", which forbids only having every one of them at once.
     rules:
@@ -514,13 +531,20 @@ classes:
       none of the settings that depend on one.
     slot_usage:
       profile:
-        equals_string_in: [none, TotalsSummaryResponse, BreakdownSummaryResponse]
+        any_of:
+          - equals_string: none
+          - equals_string: TotalsSummaryResponse
+          - equals_string: BreakdownSummaryResponse
       charts:
-        equals_string_in: [OBFUSCATED]
+        any_of:
+          - equals_string: OBFUSCATED
       numeric_ranges:
-        equals_string_in: [BIN_EDGES, MIN_ONE_BIN]
+        any_of:
+          - equals_string: BIN_EDGES
+          - equals_string: MIN_ONE_BIN
       stigmatizing_terms:
-        equals_string_in: [SHOWN_NOT_FILTERABLE]
+        any_of:
+          - equals_string: SHOWN_NOT_FILTERABLE
       temporal_windows:
         range: TemporalWindowWithoutExactScope
 
@@ -608,7 +632,7 @@ classes:
         pattern: '^[A-Z][A-Za-z0-9]*\.[a-z][a-z0-9_]*$'
         description: >-
           The data model slot reported, as Class.slot (for example Demography.sex). Its class names the
-          response summary class the facet is returned as (Demography as DemographySummary).
+          response summary class the facet is returned as (Demography as DemographySummary). For a summary class reported through summarized_slot (DemographySummary, ParticipantSummary), the slot's name is a value of the response schema's SummarizedSlotEnum (schema/summary.yaml), which is what a facet entry's summarized_slot reports: Demography.sex is returned as summarized_slot sex. A facet over a slot that enum lacks cannot be returned until the response schema adds it; test_disclosure_policy.py checks this.
       computed_from:
         pattern: '^[A-Z][A-Za-z0-9]*\.[a-z][a-z0-9_]*$'
         description: >-
@@ -949,7 +973,9 @@ slots:
     required: true
     pattern: "^[A-Z]+$"
   discovery_counts:
-    description: Whether the group's participants appear in discovery counts.
+    description: >-
+      Whether the group's participants appear in discovery counts; the suggested default for
+      discovery_count_eligible on the group's eligibility decision.
     range: EligibilityDefaultEnum
     required: true
   exact_counts:
@@ -1181,11 +1207,16 @@ enums:
   OverviewStudyCountEnum:
     permissible_values:
       EXACT:
-        description: The number of contributing studies is shown exactly.
+        description: >-
+          The number of contributing studies is shown exactly: the length of the overview row's
+          listed_studies.
   OverviewStudiesEnum:
     permissible_values:
       LISTED_FROM_CATALOG:
-        description: Contributing studies are listed from catalog.study, without counts.
+        description: >-
+          Every contributing study (at least one participant in the overview's population) is listed in
+          the overview row's listed_studies, whatever its size, without counts; suppressed_study_count
+          is 0. Titles come from catalog.study.
   StudyDenominatorsEnum:
     permissible_values:
       NONE:

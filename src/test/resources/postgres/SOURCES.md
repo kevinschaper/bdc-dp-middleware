@@ -1,9 +1,7 @@
 # PostgreSQL integration-test contract
 
 `hm_index.sql` and `metadata.sql` are copies of `schema/db/hm_index.sql` and
-`schema/db/metadata.sql`, refreshed for the policy-defined overview
-(`catalog.release` overview columns, `catalog.study.contributing`) and the
-`hm.public_summary` integrity checks. Copy them again, with LF line endings, whenever those files
+`schema/db/metadata.sql`. Copy them again, with LF line endings, whenever those files
 change, so the PostgreSQL CI job runs the current DDL.
 
 These are test dependencies, not application migrations. bootstrap.sql creates

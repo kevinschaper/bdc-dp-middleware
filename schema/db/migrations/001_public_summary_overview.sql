@@ -115,7 +115,8 @@ ALTER TABLE hm.public_summary
   ADD CONSTRAINT public_summary_total_nonnegative CHECK (total_count >= 0),
   ADD CONSTRAINT public_summary_suppressed_nonnegative CHECK (suppressed_study_count >= 0),
   ADD CONSTRAINT public_summary_facets_valid CHECK (hm.valid_public_facets(facets)),
-  ADD CONSTRAINT public_summary_facets_reported CHECK (total_status = 'REPORTED' OR facets = '{}');
+  ADD CONSTRAINT public_summary_facets_reported CHECK (total_status = 'REPORTED' OR facets = '{}'),
+  ADD CONSTRAINT public_summary_overview_lists_every_study CHECK (cardinality(filter_terms) > 0 OR suppressed_study_count = 0);
 
 ALTER TABLE hm.release_check
   DROP CONSTRAINT release_check_check_name_check,

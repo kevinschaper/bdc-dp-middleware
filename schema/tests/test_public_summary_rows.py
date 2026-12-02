@@ -57,6 +57,11 @@ def test_two_term_rows_may_carry_facets():
     assert any(len(row["filter_terms"]) == 2 and row["facets"] for row in ROWS)
 
 
+def test_overview_lists_every_contributing_study():
+    """overview.studies LISTED_FROM_CATALOG: every study is listed, so none is counted as suppressed."""
+    assert overview()["listed_studies"] and overview()["suppressed_study_count"] == 0
+
+
 def test_unreported_rows_carry_no_facets():
     assert all(row["facets"] == {} for row in ROWS if row["total_status"] != "REPORTED")
 

@@ -31,6 +31,13 @@ classes:
       The portal's decision on how a consent group may be used. A mixin so the decision can be
       combined with the consent meaning (GovernedConsentGroup) or stored on its own.
     attributes:
+      discovery_count_eligible:
+        range: boolean
+        required: true
+        description: >-
+          The group's participants appear in discovery counts: the fixed public table, the overview,
+          and every OBFUSCATED count. The disclosure policy's eligibility defaults suggest it per
+          consent modifier (discovery_counts).
       exact_count_eligible:
         range: boolean
         required: true

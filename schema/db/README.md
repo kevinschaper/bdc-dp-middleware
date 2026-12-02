@@ -105,7 +105,9 @@ the [example rows](examples/public_summary_rows.json) against that profile.
 The policy decides which facets exist and where:
 
 - `facets` declares every allowed facet, each a data model slot
-  (`Demography.sex`) with values from its enum (`SexEnum`) or from bins.
+  (`Demography.sex`) with values from its enum (`SexEnum`) or from bins. For
+  demography and age, the slot's name is the entry's `summarized_slot`, a
+  value of the response schema's `SummarizedSlotEnum`.
 - `public_summary.facets` names the facets computed on every row.
 - `overview.facets` names the facets on the overview row; they must be
   within `public_summary.facets`.
@@ -149,13 +151,50 @@ demographic value that is also a term) have the same value and status.
 
 The overview, the response every tier sees before adding a filter, is the
 row of `hm.public_summary` with an empty `filter_terms`; the `overview_row`
-release check requires exactly one per release. `catalog.release` records
-what it was computed under (`overview_policy_version`,
-`eligibility_fingerprint`, `overview_computed_at`) and how many studies
-contribute (`contributing_study_count`), and `catalog.study.contributing`
-marks those studies. The middleware refuses to serve an overview whose policy
-version or eligibility fingerprint is not current;
+release check requires exactly one per release. Its `listed_studies` is every
+contributing study, whatever its size (the policy's `overview.studies`), so its
+length is the exact contributing study count and its `suppressed_study_count`
+is 0 (`public_summary_overview_lists_every_study`); titles come from
+`catalog.study`. `catalog.release` records what the overview was computed
+under (`overview_policy_version`, `eligibility_fingerprint`,
+`overview_computed_at`). The middleware refuses to serve an overview whose
+policy version or eligibility fingerprint is not current;
 `release_overview_complete` rejects an active release without them.
+
+The overview's key is `ARRAY[]::text[]`, not SQL NULL, a wildcard, a fake
+CURIE or a sum of term rows. Its population is the release's population:
+participants in consent groups whose current eligibility allows discovery
+counts (`discovery_count_eligible` in `catalog.consent_group_current`),
+including participants with no term postings. It is built in the same
+pass as the filtered rows, over the same population, and takes part in the
+same difference and complementary suppression checks. It can be `WITHHELD` or
+`BELOW_MIN_COUNT`, and then carries no total and no facets. A missing row
+means unavailable, never zero.
+
+### Serving a public row
+
+Every row of `hm.public_summary`, the overview included, is served as a
+`TotalsSummaryResponse` ([`schema/summary-profiles.yaml`](../summary-profiles.yaml)).
+The middleware copies released values; it never recomputes, sums or
+suppresses them. This follows study-palette's
+`schema/public-summary-database-mapping.md`, with `facets` copied as `summary`.
+
+| Column | Response field | Rule |
+| --- | --- | --- |
+| `release` | `release` | Only an active release is served. |
+| `total_count` | `participant_count` | Copied only when `total_status` is `REPORTED`; otherwise left out. |
+| `total_status` | `count_status` | Copied as is. |
+| — | `count_mode` | `OBFUSCATED`. |
+| `listed_studies` | `studies` | One entry per study, `count_status: LISTED`, no count. |
+| `suppressed_study_count` | `suppressed_study_count` | Copied as released. |
+| `facets` | `summary` | Copied as stored. |
+| `filter_terms` | `filter` | Resolved to summary IDs; empty for the overview, which has no filter or focus. |
+| — | `min_count` | The `counting.min_count` of the policy version the table was built under. |
+
+A field with no value is left out, never written as `null`.
+[`test_public_summary_rows.py`](../tests/test_public_summary_rows.py) maps the
+[example rows](examples/public_summary_rows.json) this way and validates them
+against the profile.
 
 ### Ownership
 
@@ -410,10 +449,12 @@ request and on pushes to `dev` and `main`.
 
 ### Migrations
 
-The DDL files build a new instance. Existing databases are upgraded with the
-scripts in [`migrations/`](migrations/), in order:
+`hm_index.sql` and `metadata.sql` are complete: a new instance is built from
+them alone, with no migrations. [`migrations/`](migrations/) records how
+databases created from earlier DDL were upgraded, in order, and is kept as
+history:
 
 | Script | Database | Change |
 | --- | --- | --- |
-| [`001_public_summary_overview.sql`](migrations/001_public_summary_overview.sql) | `bdc_dp_hm_index` | The overview row and `facets` on `hm.public_summary`, integrity checks on its keys, study lists and counts, and the `public_facets` and `overview_row` release checks; see [public summary publication](public-summary-publication.md) |
-| [`002_release_overview.sql`](migrations/002_release_overview.sql) | `bdc_dp_metadata` | What the overview was computed under, on `catalog.release`, and `catalog.study.contributing` |
+| [`001_public_summary_overview.sql`](migrations/001_public_summary_overview.sql) | `bdc_dp_hm_index` | The overview row and `facets` on `hm.public_summary`, integrity checks on its keys, study lists and counts, and the `public_facets` and `overview_row` release checks |
+| [`002_release_overview.sql`](migrations/002_release_overview.sql) | `bdc_dp_metadata` | What the overview was computed under, on `catalog.release`, and `discovery_count_eligible` on eligibility decisions and `catalog.consent_group_current` |

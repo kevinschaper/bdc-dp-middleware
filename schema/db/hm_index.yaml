@@ -506,7 +506,7 @@ classes:
         description: >-
           The filter's one or two unique terms, sorted by C collation; empty for the overview row.
           Arrays are one-dimensional with a lower bound of 1 and contain no NULL, blank or padded identifiers. The maximum is the disclosure policy's max_terms for tier
-          public, stage 3 (bdc-dp-middleware, policy/disclosure-policy.yaml); change both together.
+          public, stage 3 (policy/disclosure-policy.yaml); schema/tests/test_cross_schema.py fails if they differ.
         annotations:
           derivation: >-
             Empty for the overview. Otherwise every term in hm.term_member with status_rule present, alone and
@@ -525,14 +525,16 @@ classes:
         multivalued: true
         required: true
         description: >-
-          Studies at or above min_count for the filter, listed without counts. May be empty; otherwise
+          Studies listed without counts. For a filter, the studies at or above min_count; for the overview
+          row, every contributing study (policy overview.studies LISTED_FROM_CATALOG), so its length is the
+          exact contributing study count (overview.study_count EXACT). May be empty; otherwise
           a one-dimensional array with lower bound 1 and unique, non-NULL, nonblank, unpadded IDs. The single source of study
           availability: catalog.term_availability in bdc_dp_metadata is copied from the one-term rows.
       suppressed_study_count:
         range: integer
         required: true
         minimum_value: 0
-        description: Studies below min_count for the filter.
+        description: Studies below min_count for the filter; 0 for the overview row, which lists every study.
       facets:
         required: true
         description: >-
@@ -586,7 +588,11 @@ classes:
 
 enums:
   PublicTotalStatusEnum:
-    description: Used by PublicSummary. Whether a fixed public table total is reported, below min_count, or withheld.
+    description: >-
+      Used by PublicSummary. Whether a fixed public table total is reported, below min_count, or withheld:
+      the response contract's total statuses, TOTAL_STATUSES in schema/generate_summary_profiles.py (its
+      CountStatusEnum without LISTED, which applies only to study entries). total_status is copied to the
+      response's count_status unchanged. schema/tests/test_cross_schema.py fails if the two differ.
     permissible_values:
       REPORTED: {}
       BELOW_MIN_COUNT: {}

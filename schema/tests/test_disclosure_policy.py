@@ -205,6 +205,20 @@ def test_section_is_required(field):
     pytest.param(lambda p: facet(p, "sex").update(slot="sex"), id="slot-not-class-dot-slot"),
     pytest.param(lambda p: facet(p, "sex").update(values="RANKED"), id="unknown-values"),
     pytest.param(lambda p: p["public_summary"].update(max_facets=2), id="unknown-public-summary-field"),
+    # Restrictions on enum-ranged slots, written as any_of so gen-yaml loads the schema.
+    pytest.param(lambda p: tier(p, "public")["limits"][0].update(keyed_by="ACCOUNT"), id="public-limit-by-account"),
+    pytest.param(lambda p: tier(p, "public")["limits"][0].update(limit_type="QUERY_BUDGET"), id="public-budget"),
+    pytest.param(lambda p: tier(p, "public")["overlap_check"].update(scope="PER_ACCOUNT"), id="public-overlap-scope"),
+    pytest.param(lambda p: tier(p, "public").update(accountability="RAS_ACCOUNT"), id="public-accountability"),
+    pytest.param(lambda p: tier(p, "authenticated").update(accountability="NONE"), id="authenticated-accountability"),
+    pytest.param(lambda p: tier(p, "authorized").update(accountability="RAS_ACCOUNT"), id="authorized-accountability"),
+    pytest.param(lambda p: stage(tier(p, "public"), 3).update(operators=["all", "any"]), id="public-or"),
+    pytest.param(lambda p: stage(tier(p, "public"), 2).update(profile="BreakdownSummaryResponse"),
+                 id="public-breakdown"),
+    pytest.param(lambda p: stage(tier(p, "authenticated"), 5).update(charts="EXACT_WITHIN_EXACT_SCOPE"),
+                 id="authenticated-exact-charts"),
+    pytest.param(lambda p: stage(tier(p, "authenticated"), 2).update(profile="ExactTotalsSummaryResponse"),
+                 id="authenticated-exact-profile"),
 ])
 def test_schema_rejects(change):
     assert schema_problems(with_changes(change))

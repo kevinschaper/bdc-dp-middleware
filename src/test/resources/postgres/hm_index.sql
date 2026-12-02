@@ -134,7 +134,8 @@ CREATE TABLE hm.release_check (              -- checks that must pass before act
 -- and one overview row with an empty filter (the policy's overview section), all over the same
 -- population. The limit of two terms and And-only come from the disclosure policy
 -- (bdc-dp-middleware, policy/disclosure-policy.yaml): tier public, stage 3, max_terms and
--- operators. Change the CHECK on filter_terms only together with that policy value.
+-- operators. schema/tests/test_cross_schema.py fails if the CHECK on filter_terms and the
+-- policy's max_terms for stages reading api_public differ.
 -- facets holds the row's facets (policy public_summary.facets; the overview row only
 -- overview.facets) in the response's class-first shape: the object a response returns as
 -- summary. Facets are breakdowns of the row, not terms, and do not count toward max_terms. A row
@@ -247,7 +248,7 @@ CREATE TABLE hm.public_summary (
   filter_terms            text[]  NOT NULL CONSTRAINT public_summary_filter_terms_check CHECK (cardinality(filter_terms) BETWEEN 0 AND 2),  -- sorted CURIEs; empty = overview; 2 = policy public stage 3 max_terms
   total_status            text    NOT NULL CHECK (total_status IN ('REPORTED', 'BELOW_MIN_COUNT', 'WITHHELD')),
   total_count             integer CHECK ((total_status = 'REPORTED') = (total_count IS NOT NULL)),   -- obfuscated
-  listed_studies          text[]  NOT NULL,          -- studies at or above min_count, without counts; source of catalog.term_availability
+  listed_studies          text[]  NOT NULL,          -- filters: studies at or above min_count; overview: every contributing study; no counts
   suppressed_study_count  integer NOT NULL,
   facets                  jsonb   NOT NULL DEFAULT '{}',   -- the response's summary object; obfuscated
   PRIMARY KEY (release, filter_terms),
@@ -256,7 +257,8 @@ CREATE TABLE hm.public_summary (
   CONSTRAINT public_summary_total_nonnegative CHECK (total_count >= 0),
   CONSTRAINT public_summary_suppressed_nonnegative CHECK (suppressed_study_count >= 0),
   CONSTRAINT public_summary_facets_valid CHECK (hm.valid_public_facets(facets)),
-  CONSTRAINT public_summary_facets_reported CHECK (total_status = 'REPORTED' OR facets = '{}')
+  CONSTRAINT public_summary_facets_reported CHECK (total_status = 'REPORTED' OR facets = '{}'),
+  CONSTRAINT public_summary_overview_lists_every_study CHECK (cardinality(filter_terms) > 0 OR suppressed_study_count = 0)
 ) PARTITION BY LIST (release);
 
 -- ---------------------------------------------------------------------

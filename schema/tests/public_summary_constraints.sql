@@ -151,6 +151,9 @@ SELECT pg_temp.expect_check_failure($q$INSERT INTO hm.public_summary VALUES
   ('pr_public_summary_test',ARRAY['HP:3'],'WITHHELD',20,ARRAY[]::text[],0,DEFAULT)$q$);
 SELECT pg_temp.expect_check_failure($q$INSERT INTO hm.public_summary VALUES
   ('pr_public_summary_test',ARRAY['HP:3'],'BELOW_MIN_COUNT',0,ARRAY[]::text[],0,DEFAULT)$q$);
+-- The overview lists every contributing study, so it suppresses none.
+SELECT pg_temp.expect_check_failure($q$UPDATE hm.public_summary SET suppressed_study_count = 1
+  WHERE release = 'pr_public_summary_test' AND filter_terms = ARRAY[]::text[]$q$);
 -- A row whose total is not reported carries no facets.
 SELECT pg_temp.expect_check_failure($q$INSERT INTO hm.public_summary VALUES
   ('pr_public_summary_test',ARRAY['HP:3'],'WITHHELD',NULL,ARRAY[]::text[],0,

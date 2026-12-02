@@ -23,6 +23,7 @@ imports:
   - ../../synthetic/bdchm
   - ../bdchm_governed
   - ./common
+  - ../policy               # TierNameEnum: the disclosure policy is the source of truth for tiers
 
 classes:
 
@@ -54,14 +55,6 @@ classes:
       loaded_at:
         range: datetime
         required: true
-      contributing_study_count:
-        range: integer
-        minimum_value: 0
-        description: Studies contributing to the overview. Required once the release is active.
-        annotations:
-          derivation: >-
-            Studies with at least one participant in the overview's population; equals the number of
-            catalog.study rows for the release with contributing true.
       overview_policy_version:
         range: integer
         description: The disclosure policy_version the overview was shaped under. Required once the release is active.
@@ -72,7 +65,9 @@ classes:
           The consent eligibility the overview was computed against. Required once the release is active.
           While it differs from the current fingerprint, no overview is served.
         annotations:
-          derivation: SHA-256 over the sorted current eligibility rows of catalog.consent_group_current.
+          derivation: >-
+            SHA-256 over the sorted (consent_group_id, eligibility_version, discovery_count_eligible) rows of
+            catalog.consent_group_current.
       overview_computed_at:
         range: datetime
         description: When the overview was computed. Required once the release is active.
@@ -166,15 +161,6 @@ classes:
           - bdchm:description
         annotations:
           source_slot: ResearchStudy.description
-      contributing:
-        range: boolean
-        required: true
-        description: The study contributes to the release's overview; it is listed there, without counts.
-        annotations:
-          origin: system
-          derivation: >-
-            True when at least one of the study's participants is in a consent group whose current
-            eligibility allows discovery counts. Written by the rebuild job with the overview.
     unique_keys:
       primary_key:
         unique_key_slots: [release, research_study_id]
@@ -279,8 +265,8 @@ classes:
     is_a: GovernedConsentGroup
     description: >-
       The current consent meaning of each group with its current eligibility decision. A decision
-      made against an older meaning version does not apply, so exact_count_eligible and
-      sharing_eligible read false until eligibility is decided again; with no decision at all the
+      made against an older meaning version does not apply, so discovery_count_eligible,
+      exact_count_eligible and sharing_eligible read false until eligibility is decided again; with no decision at all the
       approval fields are empty.
     exact_mappings:
       - bdchmg:GovernedConsentGroup
@@ -481,7 +467,7 @@ classes:
       client_key:
         description: Hashed network address, recorded for the public tier only.
       tier:
-        range: TierEnum
+        range: TierNameEnum
         required: true
       stage:
         range: integer
@@ -510,11 +496,15 @@ classes:
 
 enums:
 
+  # A copy of the generated profiles' CountModeEnum (schema/summary-profiles.yaml), which is the source
+  # of truth. It cannot be imported: the profiles and the policy schema (imported above for tiers) both
+  # define min_count. schema/tests/check_schema.py fails if the two differ.
   CountModeEnum:
-    description: Whether a count was returned with noise or exact, as in the summary schema's count_mode.
+    description: Whether a count was returned with noise or exact; the response contract's count_mode.
+    annotations:
+      copy_of: summary-profiles.yaml#CountModeEnum
     permissible_values:
-      OBFUSCATED:
-        description: Exact count with consistent seeded noise applied.
       EXACT:
-        description: No noise; every contributing consent group is in the caller's exact scope.
-
+        description: The exact count.
+      OBFUSCATED:
+        description: Obfuscated as the disclosure policy's counting.noise says.
