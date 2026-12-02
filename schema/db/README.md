@@ -74,16 +74,17 @@ decided again.
 ### The fixed public table
 
 `hm.public_summary` holds every public answer before anyone asks: one row per
-filter of one or two terms combined with And, plus an optional empty-filter
-overview when an approved policy enables it. Filtered rows are built by the rebuild job from
-the `present` posting lists in `hm.term_member` (status `PRESENT`, or any
-record for classes with no status). Other status rules are never public. Demographic values and age bins are terms too, so a one-term
-filter's facets are the two-term rows that include it. Rows hold released
-values only: totals already obfuscated, studies listed without counts,
-below-threshold studies counted. Because every row is known at build time, the
-job withholds any pair of rows whose difference would fall below `min_count`
-before the release is activated. `api_public` reads this table and nothing
-else in `bdc_dp_hm_index`, so it never sees an exact count or a participant.
+filter of one or two terms combined with And, plus one overview row with an
+empty filter, built by the rebuild job from the `present` posting lists in
+`hm.term_member` (status `PRESENT`, or any record for classes with no
+status) over one population. Other status rules are never public. Rows hold
+released values only: totals already obfuscated, studies listed without
+counts, below-threshold studies counted. Because every row is known at build
+time, the job withholds any pair of rows whose difference would fall below
+`min_count` before the release is activated. `api_public` reads this table and
+nothing else in `bdc_dp_hm_index`, so it never sees an exact count or a
+participant. The disclosure policy serves public stages 2–3 and
+authenticated stage 2 from it.
 
 `listed_studies` is the only place the database decides which studies clear
 `min_count` for a term. Term search runs as `api_search`, which cannot connect
@@ -92,8 +93,59 @@ to `bdc_dp_hm_index`, so the rebuild job copies the one-term rows'
 study) rather than computing availability a second time. Postgres cannot
 query across databases here, so this is a copy made during the rebuild, not a
 view; nothing else writes `catalog.term_availability`.
-The disclosure policy serves public stages 2–3 and authenticated stage 2 from
-it.
+
+### Facets
+
+Each row with a `REPORTED` total carries its facets in `facets` (`jsonb`), in
+the response's class-first shape: exactly the object a summary response
+returns as `summary`, so the middleware serves it as stored. The policy
+decides which facets exist and where:
+
+- `facets` declares every allowed facet, each a data model slot
+  (`Demography.sex`) with values from its enum (`SexEnum`) or from bins.
+- `public_summary.facets` names the facets computed on every row.
+- `overview.facets` names the facets on the overview row; they must be
+  within `public_summary.facets`.
+
+Facets are breakdowns of a row, not terms: they do not count toward
+`max_terms`, which limits only `cardinality(filter_terms)`. A row whose total
+is not `REPORTED` has no facets (`{}`).
+
+```json
+{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED", "participant_count": 1180,
+                   "values": [{"sex": "FEMALE", "participant_count": 610, "count_mode": "OBFUSCATED"},
+                              {"sex": "UNKNOWN", "count_mode": "OBFUSCATED"}]}],
+ "participants": [{"summarized_slot": "age_at_index", "count_mode": "OBFUSCATED",
+                   "values": [{"bin_low": 40, "bin_high": 50, "bin_unit": "a",
+                               "participant_count": 300, "count_mode": "OBFUSCATED"}]}]}
+```
+
+A value with no `participant_count` is not reported (below `min_count` or
+withheld). A facet's own `participant_count` counts participants with the slot
+recorded; the rest are "not recorded", and complementary suppression protects
+that part against the row's total. For a multivalued slot such as race, values
+overlap, so only recorded against not recorded is protected.
+
+`public_summary_facets_valid` checks the shape: a `SummaryFacets` key, facet
+entries with values, `OBFUSCATED` counts that are whole and nonnegative, and
+nothing only a counting response carries (`studies`, `record_count`,
+`outside_scope`). Which facets and values a row may carry depends on the
+policy and the pinned data model, so the `public_facets` release check
+verifies those, along with `min_count`, the remainder within each facet, and
+that a facet value and any row whose filter selects the same participants (a
+demographic value that is also a term) have the same value and status.
+
+### The overview
+
+The overview, the response every tier sees before adding a filter, is the
+row of `hm.public_summary` with an empty `filter_terms`; the `overview_row`
+release check requires exactly one per release. `catalog.release` records
+what it was computed under (`overview_policy_version`,
+`eligibility_fingerprint`, `overview_computed_at`) and how many studies
+contribute (`contributing_study_count`), and `catalog.study.contributing`
+marks those studies. The middleware refuses to serve an overview whose policy
+version or eligibility fingerprint is not current;
+`release_overview_complete` rejects an active release without them.
 
 ### Ownership
 
@@ -346,9 +398,12 @@ BDC-HM's `category`, which do not stop generation.
 CI (`.github/workflows/db-schema-validation.yaml`) runs both on every pull
 request and on pushes to `dev` and `main`.
 
-### Proposed public overview and integrity migration
+### Migrations
 
-See [public summary publication](public-summary-publication.md) for the empty-array
-overview key, required publisher checks, and migration instructions.
-`public_overview_enabled` remains false in the draft policy. Schema support alone
-does not enable publication or change the middleware's current filter validation.
+The DDL files build a new instance. Existing databases are upgraded with the
+scripts in [`migrations/`](migrations/), in order:
+
+| Script | Database | Change |
+| --- | --- | --- |
+| [`001_public_summary_overview.sql`](migrations/001_public_summary_overview.sql) | `bdc_dp_hm_index` | The overview row and `facets` on `hm.public_summary`, integrity checks on its keys, study lists and counts, and the `public_facets` and `overview_row` release checks; see [public summary publication](public-summary-publication.md) |
+| [`002_release_overview.sql`](migrations/002_release_overview.sql) | `bdc_dp_metadata` | What the overview was computed under, on `catalog.release`, and `catalog.study.contributing` |

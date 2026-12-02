@@ -5,10 +5,13 @@ description: >-
   Structure of the disclosure policy in policy/disclosure-policy.yaml: what each tier may see at each
   stage, and how counts are protected. Decisions the committees can change are fields; what those
   decisions mean is defined here. Rules catch combinations that would release counts no profile
-  checks. Four constraints are not expressible as rules and are checked by
-  schema/tests/test_disclosure_policy.py: tier names and stage numbers are unique, an unavailable
-  stage (available false) uses no pool, no profile, and sets no other fields, an approved policy
-  names its noise key_reference, and every signed-in tier's limits include a QUERY_BUDGET.
+  checks. Constraints that span objects are not expressible as rules and are checked by
+  schema/tests/test_disclosure_policy.py: tier names, stage numbers and facet names are unique, an
+  unavailable stage (available false) uses no pool, no profile, and sets no other fields, an
+  approved policy names its noise key_reference, every signed-in tier's limits include a
+  QUERY_BUDGET, under overview obfuscation TIER the authorized tier's stage 2 uses api_counting,
+  public_summary and overview name only declared facets, the overview's facets are within
+  public_summary's, and every facet's slot and enum exist in the pinned data model.
 license: MIT
 prefixes:
   linkml: https://w3id.org/linkml/
@@ -28,6 +31,9 @@ classes:
       - policy_version
       - status
       - counting
+      - facets
+      - public_summary
+      - overview
       - tiers
       - eligibility
     slot_usage:
@@ -41,7 +47,6 @@ classes:
       always reads "fewer than min_count, possibly none", so zero and small counts look alike.
     slots:
       - min_count
-      - public_overview_enabled
       - identity_rule
       - noise
       - totals
@@ -536,6 +541,154 @@ classes:
       min_days_within_exact_scope:
         value_presence: ABSENT
 
+  Overview:
+    description: >-
+      The unfiltered overview: the fixed public table's empty-filter row, with its total, listed
+      studies and facets computed and checked at release time and served as stored. Fixed
+      protections, not settable here: counts below min_count are suppressed under every obfuscation
+      setting; the overview is included in the build-time difference check; under TIER, authorized
+      exact counts are limited to exact scope; overview requests are recorded as stage 2. One
+      obfuscation setting applies to every number in the overview.
+    attributes:
+      obfuscation:
+        range: OverviewObfuscationEnum
+        required: true
+      study_count:
+        range: OverviewStudyCountEnum
+        required: true
+      studies:
+        range: OverviewStudiesEnum
+        required: true
+      study_denominators:
+        range: StudyDenominatorsEnum
+        required: true
+      facets:
+        range: Facet
+        multivalued: true
+        required: true
+        inlined: false
+        description: >-
+          The declared facets the overview shows, by name. Each must also be in public_summary.facets:
+          the overview is the fixed table's empty-filter row, so it can carry only facets the table
+          computes (checked by test_disclosure_policy.py).
+      recompute_on:
+        range: RecomputeTriggerEnum
+        multivalued: true
+        required: true
+        minimum_cardinality: 2      # both RELEASE and ELIGIBILITY_CHANGE
+    rules:
+      - description: Without noise, per-study totals from the data would expose exact study sizes.
+        preconditions:
+          slot_conditions:
+            obfuscation:
+              equals_string: NONE
+        postconditions:
+          slot_conditions:
+            study_denominators:
+              none_of:
+                - equals_string: OBFUSCATED
+
+  Facet:
+    description: >-
+      One breakdown of a public row's participants by a participant-level slot of the data model,
+      reported in the response's class-first shape. Declaring a facet only allows it; public_summary
+      and overview choose which declared facets are computed. Values come from the slot's enum
+      (values ENUM) or from bins over a numeric slot (values BINNED). That the slot and enum exist in
+      the pinned data model, and that the slot's class has a summary class in the response schema, is
+      checked by test_disclosure_policy.py. Fixed, not settings: participants with no value recorded
+      are a part of every facet, protected by complementary suppression against the row's total; a
+      facet is computed only on rows whose total is REPORTED; and every facet count is OBFUSCATED.
+    attributes:
+      name:
+        identifier: true
+        pattern: '^[a-z][a-z0-9_]*$'
+        description: How public_summary and overview refer to the facet.
+      slot:
+        required: true
+        pattern: '^[A-Z][A-Za-z0-9]*\.[a-z][a-z0-9_]*$'
+        description: >-
+          The data model slot reported, as Class.slot (for example Demography.sex). Its class names the
+          response summary class the facet is returned as (Demography as DemographySummary).
+      computed_from:
+        pattern: '^[A-Z][A-Za-z0-9]*\.[a-z][a-z0-9_]*$'
+        description: >-
+          The database model column the facet is computed from, as Class.slot, when it is not the
+          reported slot itself (for example a derived age).
+      values:
+        range: FacetValuesEnum
+        required: true
+      enum:
+        pattern: '^[A-Z][A-Za-z0-9]*$'
+        description: The data model enum the facet's values are drawn from; the slot's range.
+      bins:
+        range: FacetBins
+        inlined: true
+    rules:
+      - description: An enum facet names the enum its values come from.
+        preconditions:
+          slot_conditions:
+            values:
+              equals_string: ENUM
+        postconditions:
+          slot_conditions:
+            enum:
+              required: true
+      # One ABSENT per rule: LinkML's JSON Schema output merges several into "not all of these".
+      - description: An enum facet has no bins.
+        preconditions:
+          slot_conditions:
+            values:
+              equals_string: ENUM
+        postconditions:
+          slot_conditions:
+            bins:
+              value_presence: ABSENT
+      - description: A binned facet says how to bin.
+        preconditions:
+          slot_conditions:
+            values:
+              equals_string: BINNED
+        postconditions:
+          slot_conditions:
+            bins:
+              required: true
+      - description: A binned facet has no enum.
+        preconditions:
+          slot_conditions:
+            values:
+              equals_string: BINNED
+        postconditions:
+          slot_conditions:
+            enum:
+              value_presence: ABSENT
+
+  FacetBins:
+    description: How a binned facet divides its slot's values, in years.
+    attributes:
+      width_years:
+        range: integer
+        required: true
+        minimum_value: 5
+        description: At least 5; narrower bins mean changing this schema.
+      open_ended_from:
+        range: integer
+        required: true
+        maximum_value: 90
+        description: Values from here up form one bin; at most 90.
+
+  PublicSummaryRule:
+    description: >-
+      What the fixed public table (hm.public_summary) computes on each row besides its total and
+      study listing. Facets are breakdowns of a row's participants, not filter terms: they do not
+      count toward any stage's max_terms, which limits only how many terms a row's filter combines.
+    attributes:
+      facets:
+        range: Facet
+        multivalued: true
+        required: true
+        inlined: false
+        description: The declared facets computed on every row with a REPORTED total, by name.
+
   EligibilityDefaults:
     description: >-
       Suggested decisions for consent groups carrying a consent modifier. Curators start from these;
@@ -569,16 +722,24 @@ slots:
     multivalued: true
     inlined_as_list: true
 
-  public_overview_enabled:
+  facets:
     description: >-
-      Whether a precomputed public overview may be built and served with an empty filter.
-      Default false. When true under an approved policy, its population is the approved
-      public release scope including participants without present term postings. It uses
-      api_public and the same totals response profile as stage 2; stage 0 remains sign-in.
-      The builder must include it in global small-difference and complementary suppression
-      checks with all public rows. It must never be calculated live or by summing noisy totals.
-    range: boolean
-    ifabsent: false
+      Every facet a public row may carry. A facet not declared here cannot be computed; adding a
+      kind of facet the response schema cannot carry means changing that schema first.
+    range: Facet
+    multivalued: true
+    required: true
+    inlined_as_list: true
+  public_summary:
+    description: What the fixed public table computes on each row.
+    range: PublicSummaryRule
+    required: true
+    inlined: true
+  overview:
+    description: The response every tier sees before adding a filter.
+    range: Overview
+    required: true
+    inlined: true
 
   min_count:
     description: >-
@@ -739,7 +900,8 @@ slots:
   max_terms:
     description: >-
       The most filter terms one query may combine. On a stage reading api_public, it is also how
-      deep the fixed table goes: every combination of up to this many terms has a row.
+      deep the fixed table goes: every combination of up to this many terms has a row. Facets
+      (public_summary) are breakdowns of a row, not terms, and do not count toward it.
     range: integer
     minimum_value: 1
   max_nesting:
@@ -1006,3 +1168,41 @@ enums:
       DENY:
       REVIEW:
         description: Decided case by case.
+  OverviewObfuscationEnum:
+    permissible_values:
+      GLOBAL:
+        description: Every tier sees the same OBFUSCATED overview, read from values fixed at release time.
+      TIER:
+        description: >-
+          Public and authenticated tiers see the OBFUSCATED overview; the authorized tier gets a live
+          overview with EXACT counts within exact scope beside one OBFUSCATED figure outside it.
+      NONE:
+        description: No noise; counts below min_count are still suppressed.
+  OverviewStudyCountEnum:
+    permissible_values:
+      EXACT:
+        description: The number of contributing studies is shown exactly.
+  OverviewStudiesEnum:
+    permissible_values:
+      LISTED_FROM_CATALOG:
+        description: Contributing studies are listed from catalog.study, without counts.
+  StudyDenominatorsEnum:
+    permissible_values:
+      NONE:
+        description: No per-study participant totals.
+      PUBLISHED_ENROLLMENT:
+        description: Each study's published enrollment, not a count from the data.
+      OBFUSCATED:
+        description: Each study's participant total from the data, OBFUSCATED.
+  FacetValuesEnum:
+    permissible_values:
+      ENUM:
+        description: One value per permissible value of the slot's enum.
+      BINNED:
+        description: One value per bin of the slot's numeric values.
+  RecomputeTriggerEnum:
+    permissible_values:
+      RELEASE:
+        description: Recomputed when a release is built.
+      ELIGIBILITY_CHANGE:
+        description: Recomputed when a consent group's current eligibility changes.

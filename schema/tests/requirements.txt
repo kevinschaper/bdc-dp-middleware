@@ -1,3 +1,4 @@
-# Dependencies of schema/tests/check_schema.py
+# Dependencies of schema/tests/check_schema.py and the pytest tests in schema/tests
 linkml==1.11.1
 pglast==8.8
+pytest==9.2.0

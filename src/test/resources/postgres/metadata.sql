@@ -21,13 +21,24 @@ COMMENT ON SCHEMA access IS
 -- catalog: releases, terms, studies, curated consent meaning
 -- ---------------------------------------------------------------------
 
+-- The overview's total, studies listed and facets are its row in hm.public_summary
+-- (bdc_dp_hm_index). These columns record what that row was computed under, so the middleware
+-- can refuse a stale overview. Written by the rebuild job with the overview; they may be empty
+-- while a release is loading, and an active release must have them.
 CREATE TABLE catalog.release (
-  release         text PRIMARY KEY,                -- e.g. '2026.10'
-  delta_version   bigint      NOT NULL,            -- pinned version of the governed Delta tables
-  schema_version  text        NOT NULL,            -- bdchm_governed schema version
-  kg_version      text        NOT NULL,            -- pinned BDC-KG version for terms, closure and mappings
-  status          text        NOT NULL CHECK (status IN ('loading', 'active', 'retired')),
-  loaded_at       timestamptz NOT NULL
+  release                   text PRIMARY KEY,      -- e.g. '2026.10'
+  delta_version             bigint      NOT NULL,  -- pinned version of the governed Delta tables
+  schema_version            text        NOT NULL,  -- bdchm_governed schema version
+  kg_version                text        NOT NULL,  -- pinned BDC-KG version for terms, closure and mappings
+  status                    text        NOT NULL CHECK (status IN ('loading', 'active', 'retired')),
+  loaded_at                 timestamptz NOT NULL,
+  contributing_study_count  integer     CHECK (contributing_study_count >= 0),
+  overview_policy_version   integer,               -- disclosure policy the overview was shaped under
+  eligibility_fingerprint   text,                  -- consent eligibility the overview was computed against
+  overview_computed_at      timestamptz,
+  CONSTRAINT release_overview_complete
+    CHECK (status <> 'active' OR num_nulls(contributing_study_count, overview_policy_version,
+                                           eligibility_fingerprint, overview_computed_at) = 0)
 );
 
 CREATE TABLE catalog.term (
@@ -57,6 +68,7 @@ CREATE TABLE catalog.study (
   accession          text NOT NULL,              -- 'phs001234.v3.p1'
   title              text NOT NULL,
   description        text,
+  contributing       boolean NOT NULL DEFAULT false,   -- contributes to the release's overview
   PRIMARY KEY (release, research_study_id)
 );
 

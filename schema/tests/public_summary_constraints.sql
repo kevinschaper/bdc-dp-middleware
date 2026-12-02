@@ -2,7 +2,7 @@
 -- All data and partitions created by this test are rolled back.
 BEGIN;
 SET LOCAL ROLE bdc_dp_owner;
-SELECT hm.create_release_partitions('pr_public_overview_test');
+SELECT hm.create_release_partitions('pr_public_summary_test');
 
 CREATE FUNCTION pg_temp.expect_check_failure(p_sql text)
 RETURNS void LANGUAGE plpgsql AS $$
@@ -14,23 +14,42 @@ EXCEPTION WHEN check_violation THEN
 END
 $$;
 
+-- The overview row (empty filter) and filtered rows of one and two terms all carry facets: facets
+-- are breakdowns of a row, not terms, so a two-term row may have them.
 INSERT INTO hm.public_summary
-  (release, filter_terms, total_status, total_count, listed_studies, suppressed_study_count)
+  (release, filter_terms, total_status, total_count, listed_studies, suppressed_study_count, facets)
 VALUES
-  ('pr_public_overview_test', ARRAY[]::text[], 'REPORTED', 120, ARRAY['study-2','study-1'], 1),
-  ('pr_public_overview_test', ARRAY['HP:1'], 'REPORTED', 20, ARRAY['study-1'], 0),
-  ('pr_public_overview_test', ARRAY['HP:1','MONDO:1'], 'WITHHELD', NULL, ARRAY[]::text[], 2),
-  ('pr_public_overview_test', ARRAY['HP:2'], 'BELOW_MIN_COUNT', NULL, ARRAY[]::text[], 2);
+  ('pr_public_summary_test', ARRAY[]::text[], 'REPORTED', 1200, ARRAY['study-2','study-1'], 0,
+   '{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED", "participant_count": 1180,
+                       "values": [{"sex": "FEMALE", "participant_count": 610, "count_mode": "OBFUSCATED"},
+                                  {"sex": "MALE", "participant_count": 570, "count_mode": "OBFUSCATED"},
+                                  {"sex": "UNKNOWN", "count_mode": "OBFUSCATED"}]}],
+     "participants": [{"summarized_slot": "age_at_index", "count_mode": "OBFUSCATED",
+                       "values": [{"bin_low": 40, "bin_high": 50, "bin_unit": "a",
+                                   "participant_count": 300, "count_mode": "OBFUSCATED"},
+                                  {"bin_low": 90, "bin_unit": "a", "count_mode": "OBFUSCATED"}]}]}'),
+  ('pr_public_summary_test', ARRAY['HP:1'], 'REPORTED', 20, ARRAY['study-2','study-1'], 1,
+   '{"demographics": [{"summarized_slot": "race", "count_mode": "OBFUSCATED",
+                       "values": [{"race": "WHITE", "participant_count": 12, "count_mode": "OBFUSCATED"}]}]}'),
+  ('pr_public_summary_test', ARRAY['HP:1','MONDO:1'], 'REPORTED', 15, ARRAY['study-1'], 0,
+   '{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED",
+                       "values": [{"sex": "FEMALE", "count_mode": "OBFUSCATED"}]}]}'),
+  ('pr_public_summary_test', ARRAY['HP:1','HP:2'], 'WITHHELD', NULL, ARRAY[]::text[], 2, '{}'),
+  ('pr_public_summary_test', ARRAY['HP:2'], 'BELOW_MIN_COUNT', NULL, ARRAY[]::text[], 2, DEFAULT);
 
 DO $$
 BEGIN
-  IF (SELECT count(*) FROM hm.public_summary WHERE release='pr_public_overview_test'
-      AND filter_terms=ARRAY[]::text[]) <> 1 THEN
+  IF (SELECT count(*) FROM hm.public_summary WHERE release = 'pr_public_summary_test'
+      AND filter_terms = ARRAY[]::text[]) <> 1 THEN
     RAISE EXCEPTION 'Overview lookup did not return exactly one row';
+  END IF;
+  IF (SELECT facets FROM hm.public_summary WHERE release = 'pr_public_summary_test'
+      AND filter_terms = ARRAY['HP:2']) <> '{}'::jsonb THEN
+    RAISE EXCEPTION 'facets did not default to empty';
   END IF;
   BEGIN
     INSERT INTO hm.public_summary VALUES
-      ('pr_public_overview_test', ARRAY[]::text[], 'REPORTED', 120, ARRAY[]::text[], 0);
+      ('pr_public_summary_test', ARRAY[]::text[], 'REPORTED', 1200, ARRAY[]::text[], 0, '{}');
     RAISE EXCEPTION 'Duplicate overview key was accepted';
   EXCEPTION WHEN unique_violation THEN NULL;
   END;
@@ -48,8 +67,8 @@ BEGIN
   ) AS bad(a)
   LOOP
     PERFORM pg_temp.expect_check_failure(format(
-      'INSERT INTO hm.public_summary VALUES (%L,%L::text[],%L,20,ARRAY[]::text[],0)',
-      'pr_public_overview_test', bad_terms, 'REPORTED'));
+      'INSERT INTO hm.public_summary VALUES (%L,%L::text[],%L,20,ARRAY[]::text[],0,DEFAULT)',
+      'pr_public_summary_test', bad_terms, 'REPORTED'));
   END LOOP;
 END $$;
 
@@ -63,33 +82,83 @@ BEGIN
   ) AS bad(a)
   LOOP
     PERFORM pg_temp.expect_check_failure(format(
-      'INSERT INTO hm.public_summary VALUES (%L,ARRAY[%L],%L,20,%L::text[],0)',
-      'pr_public_overview_test', 'HP:3', 'REPORTED', bad_studies));
+      'INSERT INTO hm.public_summary VALUES (%L,ARRAY[%L],%L,20,%L::text[],0,DEFAULT)',
+      'pr_public_summary_test', 'HP:3', 'REPORTED', bad_studies));
+  END LOOP;
+END $$;
+
+-- Facets that are not the public response's shape, or that carry what only a counting response may.
+DO $$
+DECLARE bad_facets text;
+BEGIN
+  FOR bad_facets IN SELECT f FROM (VALUES
+    ('[]'),                                                                       -- not an object
+    ('{"households": []}'),                                                       -- not a SummaryFacets slot
+    ('{"demographics": {}}'),                                                     -- not an array
+    ('{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED"}]}'),  -- no values
+    ('{"demographics": [{"summarized_slot": "sex", "values": []}]}'),             -- no count_mode
+    ('{"demographics": [{"summarized_slot": "sex", "count_mode": "EXACT", "values": []}]}'),
+    ('{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED", "values": [],
+                         "studies": []}]}'),                                      -- per-study counts
+    ('{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED", "values": [],
+                         "record_count": 4}]}'),                                  -- record_count
+    ('{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED", "values": [],
+                         "outside_scope": {}}]}'),                                -- an exact-scope split
+    ('{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED",
+                         "values": [{"sex": "FEMALE", "participant_count": -1, "count_mode": "OBFUSCATED"}]}]}'),
+    ('{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED",
+                         "values": [{"sex": "FEMALE", "participant_count": 12.5, "count_mode": "OBFUSCATED"}]}]}'),
+    ('{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED",
+                         "values": [{"sex": "FEMALE", "participant_count": "12", "count_mode": "OBFUSCATED"}]}]}'),
+    ('{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED",
+                         "values": [{"participant_count": 12, "count_mode": "OBFUSCATED"}]}]}'),  -- unnamed value
+    ('{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED",
+                         "values": [{"sex": "FEMALE", "count_mode": "OBFUSCATED", "values": []}]}]}')  -- nested
+  ) AS bad(f)
+  LOOP
+    PERFORM pg_temp.expect_check_failure(format(
+      'INSERT INTO hm.public_summary VALUES (%L,ARRAY[%L],%L,20,ARRAY[]::text[],0,%L::jsonb)',
+      'pr_public_summary_test', 'HP:3', 'REPORTED', bad_facets));
   END LOOP;
 END $$;
 
 SELECT pg_temp.expect_check_failure($q$INSERT INTO hm.public_summary VALUES
-  ('pr_public_overview_test',ARRAY['HP:3'],'REPORTED',-1,ARRAY[]::text[],0)$q$);
+  ('pr_public_summary_test',ARRAY['HP:3'],'REPORTED',-1,ARRAY[]::text[],0,DEFAULT)$q$);
 SELECT pg_temp.expect_check_failure($q$INSERT INTO hm.public_summary VALUES
-  ('pr_public_overview_test',ARRAY['HP:3'],'REPORTED',20,ARRAY[]::text[],-1)$q$);
+  ('pr_public_summary_test',ARRAY['HP:3'],'REPORTED',20,ARRAY[]::text[],-1,DEFAULT)$q$);
 SELECT pg_temp.expect_check_failure($q$INSERT INTO hm.public_summary VALUES
-  ('pr_public_overview_test',ARRAY['HP:3'],'REPORTED',NULL,ARRAY[]::text[],0)$q$);
+  ('pr_public_summary_test',ARRAY['HP:3'],'REPORTED',NULL,ARRAY[]::text[],0,DEFAULT)$q$);
 SELECT pg_temp.expect_check_failure($q$INSERT INTO hm.public_summary VALUES
-  ('pr_public_overview_test',ARRAY['HP:3'],'WITHHELD',20,ARRAY[]::text[],0)$q$);
+  ('pr_public_summary_test',ARRAY['HP:3'],'WITHHELD',20,ARRAY[]::text[],0,DEFAULT)$q$);
 SELECT pg_temp.expect_check_failure($q$INSERT INTO hm.public_summary VALUES
-  ('pr_public_overview_test',ARRAY['HP:3'],'BELOW_MIN_COUNT',0,ARRAY[]::text[],0)$q$);
+  ('pr_public_summary_test',ARRAY['HP:3'],'BELOW_MIN_COUNT',0,ARRAY[]::text[],0,DEFAULT)$q$);
+-- A row whose total is not reported carries no facets.
+SELECT pg_temp.expect_check_failure($q$INSERT INTO hm.public_summary VALUES
+  ('pr_public_summary_test',ARRAY['HP:3'],'WITHHELD',NULL,ARRAY[]::text[],0,
+   '{"demographics": [{"summarized_slot": "sex", "count_mode": "OBFUSCATED", "values": []}]}')$q$);
+
+-- New release check names are accepted.
+INSERT INTO hm.release_check VALUES
+  ('pr_public_summary_test', 'public_facets', 0, 0, true, now()),
+  ('pr_public_summary_test', 'overview_row', 1, 1, true, now());
 
 -- The publisher must be able to execute the functions used by insert checks.
 SET LOCAL ROLE rebuild_job;
 INSERT INTO hm.public_summary VALUES
-  ('pr_public_overview_test',ARRAY['HP:3'],'REPORTED',20,ARRAY[]::text[],0);
+  ('pr_public_summary_test',ARRAY['HP:3'],'REPORTED',20,ARRAY[]::text[],0,
+   '{"demographics": [{"summarized_slot": "ethnicity", "count_mode": "OBFUSCATED",
+                       "values": [{"ethnicity": "HISPANIC_OR_LATINO", "count_mode": "OBFUSCATED"}]}]}');
 
 SET LOCAL ROLE api_public;
 DO $$
 BEGIN
-  IF (SELECT total_count FROM hm.public_summary WHERE release='pr_public_overview_test'
-      AND filter_terms=ARRAY[]::text[]) IS DISTINCT FROM 120 THEN
+  IF (SELECT total_count FROM hm.public_summary WHERE release = 'pr_public_summary_test'
+      AND filter_terms = ARRAY[]::text[]) IS DISTINCT FROM 1200 THEN
     RAISE EXCEPTION 'api_public could not read the published overview';
+  END IF;
+  IF (SELECT facets #>> '{demographics,0,values,0,participant_count}' FROM hm.public_summary
+      WHERE release = 'pr_public_summary_test' AND filter_terms = ARRAY[]::text[]) IS DISTINCT FROM '610' THEN
+    RAISE EXCEPTION 'api_public could not read the overview facets';
   END IF;
   BEGIN
     PERFORM ordinal FROM hm.event LIMIT 1;
@@ -98,7 +167,7 @@ BEGIN
   END;
   BEGIN
     INSERT INTO hm.public_summary VALUES
-      ('pr_public_overview_test',ARRAY['HP:4'],'REPORTED',20,ARRAY[]::text[],0);
+      ('pr_public_summary_test',ARRAY['HP:4'],'REPORTED',20,ARRAY[]::text[],0,DEFAULT);
     RAISE EXCEPTION 'api_public unexpectedly wrote a summary';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;

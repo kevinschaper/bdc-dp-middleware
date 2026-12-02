@@ -6,7 +6,7 @@ description: >-
   schema holds accounts, entitlements and the query ledger. Contains no
   participant-level data. See bdchm_db_common for the conventions.
 license: MIT
-version: 0.2.0
+version: 0.3.0
 
 prefixes:
   linkml: https://w3id.org/linkml/
@@ -27,7 +27,11 @@ imports:
 classes:
 
   Release:
-    description: One release of the governed data.
+    description: >-
+      One release of the governed data, with what its overview was computed under. The overview's
+      total, studies listed and facets are its row in hm.public_summary (bdc_dp_hm_index); these
+      values let the middleware refuse a stale overview. They may be empty while a release is
+      loading; an active release must have them.
     annotations:
       table: catalog.release
       origin: system
@@ -50,6 +54,30 @@ classes:
       loaded_at:
         range: datetime
         required: true
+      contributing_study_count:
+        range: integer
+        minimum_value: 0
+        description: Studies contributing to the overview. Required once the release is active.
+        annotations:
+          derivation: >-
+            Studies with at least one participant in the overview's population; equals the number of
+            catalog.study rows for the release with contributing true.
+      overview_policy_version:
+        range: integer
+        description: The disclosure policy_version the overview was shaped under. Required once the release is active.
+        annotations:
+          derivation: The policy_version the rebuild job loaded for the run that computed the overview.
+      eligibility_fingerprint:
+        description: >-
+          The consent eligibility the overview was computed against. Required once the release is active.
+          While it differs from the current fingerprint, no overview is served.
+        annotations:
+          derivation: SHA-256 over the sorted current eligibility rows of catalog.consent_group_current.
+      overview_computed_at:
+        range: datetime
+        description: When the overview was computed. Required once the release is active.
+        annotations:
+          derivation: Set by the rebuild job when it writes the overview values.
 
   CatalogTerm:
     description: >-
@@ -138,6 +166,15 @@ classes:
           - bdchm:description
         annotations:
           source_slot: ResearchStudy.description
+      contributing:
+        range: boolean
+        required: true
+        description: The study contributes to the release's overview; it is listed there, without counts.
+        annotations:
+          origin: system
+          derivation: >-
+            True when at least one of the study's participants is in a consent group whose current
+            eligibility allows discovery counts. Written by the rebuild job with the overview.
     unique_keys:
       primary_key:
         unique_key_slots: [release, research_study_id]
@@ -480,3 +517,4 @@ enums:
         description: Exact count with consistent seeded noise applied.
       EXACT:
         description: No noise; every contributing consent group is in the caller's exact scope.
+

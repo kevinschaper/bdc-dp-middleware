@@ -202,7 +202,10 @@ def compare(model_path, ddl_path):
                 found.append(f"{where}: range {mc['type']} but DDL type {dc['type']}")
             mentions = [ch for ch in dd["checks"] if re.search(rf"\b{c}\b", ch)]
             if mc["enum"] and not mc["enforced_by"]:
-                values = sorted({v for ch in mentions for v in re.findall(r"'([^']*)'", ch)})
+                # Where a CHECK lists the column's values (col IN (...)), read only those lists, so a
+                # table CHECK that also names another column's value is not mistaken for this enum.
+                lists = [m for ch in mentions for m in re.findall(rf"\b{c}\b\s+IN\s*\(([^)]*)\)", ch)]
+                values = sorted({v for text in (lists or mentions) for v in re.findall(r"'([^']*)'", text)})
                 if not mentions:
                     found.append(f"{where}: enum-ranged but no CHECK")
                 elif values != mc["enum"]:

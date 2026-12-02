@@ -117,7 +117,7 @@ CREATE TABLE hm.release_check (              -- checks that must pass before act
   check_name  text CHECK (check_name IN ('participant_count', 'null_status', 'relationship_unmapped',
                                          'demography_conflict', 'baseline_coverage',
                                          'unit_inconsistent', 'unit_missing', 'quantity_value_conflict',
-                                         'enum_value_invalid')),
+                                         'enum_value_invalid', 'public_facets', 'overview_row')),
   expected    bigint,
   actual      bigint,
   passed      boolean     NOT NULL,
@@ -130,23 +130,124 @@ CREATE TABLE hm.release_check (              -- checks that must pass before act
 -- ---------------------------------------------------------------------
 
 -- Built by the rebuild job from hm.term_member for each release, using only the posting
--- lists with status_rule = 'present': one row per filter of one or two terms combined with And. Demographic values and age bins are terms
--- too, so a one-term filter's facets are the two-term rows that include it.
--- The limit of two terms and And-only come from the disclosure policy (bdc-dp-middleware,
--- policy/disclosure-policy.yaml): tier public, stage 3, max_terms and operators. Change the
--- CHECK on filter_terms only together with that policy value.
+-- lists with status_rule = 'present': one row per filter of one or two terms combined with And,
+-- and one overview row with an empty filter (the policy's overview section), all over the same
+-- population. The limit of two terms and And-only come from the disclosure policy
+-- (bdc-dp-middleware, policy/disclosure-policy.yaml): tier public, stage 3, max_terms and
+-- operators. Change the CHECK on filter_terms only together with that policy value.
+-- facets holds the row's facets (policy public_summary.facets; the overview row only
+-- overview.facets) in the response's class-first shape: the object a response returns as
+-- summary. Facets are breakdowns of the row, not terms, and do not count toward max_terms. A row
+-- whose total is not REPORTED has no facets. Where a facet value and another row's filter select
+-- the same participants (a demographic value that is also a term), both are released with the
+-- same value and status; the public_facets release check verifies it.
 -- Rows hold RELEASED values only: already obfuscated, suppressed, and checked against
 -- every other row for small differences before the release is activated. The public
 -- role reads this table and nothing else in this database, so it never sees an exact
 -- count or a participant.
+-- Validate public keys without sorting, trimming, or otherwise repairing them.
+-- C collation gives deterministic byte ordering for published CURIE arrays.
+CREATE FUNCTION hm.valid_public_identifiers(p_values text[], p_sorted boolean)
+RETURNS boolean
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog
+AS $$
+  SELECT p_values IS NOT NULL AND p_sorted IS NOT NULL AND
+    CASE
+      WHEN cardinality(p_values) = 0 THEN true
+      WHEN array_ndims(p_values) <> 1 OR array_lower(p_values, 1) <> 1 THEN false
+      ELSE
+        NOT EXISTS (SELECT 1 FROM unnest(p_values) AS v(id)
+                    WHERE id IS NULL OR btrim(id) = '' OR id <> btrim(id))
+        AND cardinality(p_values) = (SELECT count(DISTINCT id COLLATE "C") FROM unnest(p_values) AS v(id))
+        AND (NOT p_sorted OR p_values = ARRAY(
+          SELECT id FROM unnest(p_values) AS v(id) ORDER BY id COLLATE "C"))
+    END
+$$;
+REVOKE ALL ON FUNCTION hm.valid_public_identifiers(text[], boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION hm.valid_public_identifiers(text[], boolean) TO rebuild_job;
+
+-- One facet entry or value as a public response carries it: an OBFUSCATED count or none (not
+-- reported), and nothing only a counting response may carry.
+CREATE FUNCTION hm.valid_public_count(p_entry jsonb)
+RETURNS boolean
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog
+AS $$
+  SELECT jsonb_typeof(p_entry) = 'object'
+    AND NOT (p_entry ?| ARRAY['studies', 'record_count', 'records', 'outside_scope'])
+    AND p_entry ->> 'count_mode' IS NOT DISTINCT FROM 'OBFUSCATED'
+    AND CASE
+          WHEN NOT p_entry ? 'participant_count' THEN true
+          WHEN jsonb_typeof(p_entry -> 'participant_count') <> 'number' THEN false
+          ELSE (p_entry ->> 'participant_count')::numeric >= 0
+               AND (p_entry ->> 'participant_count')::numeric = trunc((p_entry ->> 'participant_count')::numeric)
+        END
+$$;
+REVOKE ALL ON FUNCTION hm.valid_public_count(jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION hm.valid_public_count(jsonb) TO rebuild_job;
+
+-- The shape of public_summary.facets: an object keyed by the response's SummaryFacets slots,
+-- each an array of facet entries with values. Which facets and values a row may carry depends on
+-- the policy and the pinned data model, so the public_facets release check verifies those.
+CREATE FUNCTION hm.valid_public_facets(p_facets jsonb)
+RETURNS boolean
+LANGUAGE plpgsql IMMUTABLE
+SET search_path = pg_catalog
+AS $$
+DECLARE
+  facet_class text;
+  entries     jsonb;
+  entry       jsonb;
+  val         jsonb;
+BEGIN
+  IF p_facets IS NULL OR jsonb_typeof(p_facets) <> 'object' THEN
+    RETURN false;
+  END IF;
+  FOR facet_class, entries IN SELECT key, value FROM jsonb_each(p_facets) LOOP
+    IF facet_class NOT IN ('participants', 'demographics', 'conditions', 'procedures',
+                           'drug_exposures', 'measurements')
+       OR jsonb_typeof(entries) <> 'array' THEN
+      RETURN false;
+    END IF;
+    FOR entry IN SELECT value FROM jsonb_array_elements(entries) LOOP
+      IF NOT hm.valid_public_count(entry)
+         OR jsonb_typeof(entry -> 'values') IS DISTINCT FROM 'array' THEN
+        RETURN false;
+      END IF;
+      FOR val IN SELECT value FROM jsonb_array_elements(entry -> 'values') LOOP
+        IF NOT hm.valid_public_count(val) THEN
+          RETURN false;
+        END IF;
+        -- A value names what it counts (a slot value or bin bounds) and does not nest further.
+        IF val ? 'values'
+           OR (val - ARRAY['id', 'summarized_slot', 'participant_count', 'count_mode']) = '{}'::jsonb THEN
+          RETURN false;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+  RETURN true;
+END
+$$;
+REVOKE ALL ON FUNCTION hm.valid_public_facets(jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION hm.valid_public_facets(jsonb) TO rebuild_job;
+
 CREATE TABLE hm.public_summary (
   release                 text,
-  filter_terms            text[]  NOT NULL CHECK (cardinality(filter_terms) BETWEEN 1 AND 2),  -- sorted CURIEs; 2 = policy public stage 3 max_terms
+  filter_terms            text[]  NOT NULL CONSTRAINT public_summary_filter_terms_check CHECK (cardinality(filter_terms) BETWEEN 0 AND 2),  -- sorted CURIEs; empty = overview; 2 = policy public stage 3 max_terms
   total_status            text    NOT NULL CHECK (total_status IN ('REPORTED', 'BELOW_MIN_COUNT', 'WITHHELD')),
   total_count             integer CHECK ((total_status = 'REPORTED') = (total_count IS NOT NULL)),   -- obfuscated
   listed_studies          text[]  NOT NULL,          -- studies at or above min_count, without counts; source of catalog.term_availability
   suppressed_study_count  integer NOT NULL,
-  PRIMARY KEY (release, filter_terms)
+  facets                  jsonb   NOT NULL DEFAULT '{}',   -- the response's summary object; obfuscated
+  PRIMARY KEY (release, filter_terms),
+  CONSTRAINT public_summary_filter_terms_canonical CHECK (hm.valid_public_identifiers(filter_terms, true)),
+  CONSTRAINT public_summary_listed_studies_valid CHECK (hm.valid_public_identifiers(listed_studies, false)),
+  CONSTRAINT public_summary_total_nonnegative CHECK (total_count >= 0),
+  CONSTRAINT public_summary_suppressed_nonnegative CHECK (suppressed_study_count >= 0),
+  CONSTRAINT public_summary_facets_valid CHECK (hm.valid_public_facets(facets)),
+  CONSTRAINT public_summary_facets_reported CHECK (total_status = 'REPORTED' OR facets = '{}')
 ) PARTITION BY LIST (release);
 
 -- ---------------------------------------------------------------------

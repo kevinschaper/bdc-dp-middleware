@@ -150,6 +150,57 @@ reviewed like code.
 - **Releases.** Public and authenticated users query the active release only, and overlap checks
   compare queries across releases.
 
+## Facets
+
+A facet is a breakdown of a public row's participants by one participant-level slot of the data
+model, such as sex. Facets are not filter terms: they don't count toward `max_terms`, which limits
+only how many terms a row's filter combines.
+
+- **`facets` declares what may exist.** Each facet names its data model slot (`Demography.sex`),
+  and either the enum its values come from (`values: ENUM`, `enum: SexEnum`) or how to bin it
+  (`values: BINNED`, with `bins`). Any enum-ranged slot of the data model can be declared, not
+  only demography, as long as the response schema has a summary class for its class. A facet not
+  declared here can't be computed.
+- **`public_summary.facets` chooses what the fixed public table computes** on every row with a
+  reported total: the overview row and every one- and two-term row.
+- **`overview.facets` chooses what the overview shows**, and must be within
+  `public_summary.facets`, because the overview is the table's empty-filter row.
+
+| Facet | Slot | Values |
+|---|---|---|
+| `sex` | `Demography.sex` | `SexEnum` |
+| `race` | `Demography.race` | `RaceEnum`; multivalued, so values overlap |
+| `ethnicity` | `Demography.ethnicity` | `EthnicityEnum` |
+| `age` | `Participant.age_at_index`, computed from `ParticipantAttribute.age_at_baseline_days` | 10-year bins (proposed), one open bin from 90 |
+
+Fixed, not settings: participants with no value recorded are a part of every facet, protected
+against the row's total by complementary suppression; a facet is computed only on rows whose total
+is reported; every facet count is obfuscated.
+
+## Overview
+
+The overview is the response every tier sees before adding a filter: the release's population,
+the studies that contribute to it, and its facets. It is the fixed public table's empty-filter
+row, computed and checked when a release is built and served as stored; the middleware counts
+nothing to produce it.
+
+Fixed protections, in [`schema/policy.yaml`](../schema/policy.yaml) and not settable:
+
+- Counts below `min_count` are suppressed under every `obfuscation` setting, including `NONE`.
+- The overview is part of the build-time difference check against the fixed public table.
+- Under `TIER`, the authorized tier's exact counts are limited to its exact scope.
+- Overview requests are recorded in the ledger as stage 2.
+- One `obfuscation` setting applies to every number in the overview.
+
+| Setting | Value | Meaning |
+|---|---|---|
+| `obfuscation` | `GLOBAL` | Every tier sees the same obfuscated overview. `TIER` would give the authorized tier a live exact overview within exact scope; `NONE` adds no noise but still suppresses |
+| `study_count` | `EXACT` | The number of contributing studies is shown exactly |
+| `studies` | `LISTED_FROM_CATALOG` | Contributing studies are listed from the catalog, without counts |
+| `study_denominators` | `NONE` (pending committee decision) | No per-study totals. `PUBLISHED_ENROLLMENT` would show published enrollment; `OBFUSCATED` would show obfuscated totals from the data, and needs noise |
+| `facets` | sex, race, ethnicity, age | The declared facets shown; within `public_summary.facets` |
+| `recompute_on` | `RELEASE`, `ELIGIBILITY_CHANGE` | Both are required: a consent group's eligibility changing recomputes the overview, and none is served while it is stale |
+
 ## Eligibility defaults
 
 The committees decide, for each consent group, whether its participants appear in discovery
@@ -211,11 +262,20 @@ checks, or that gives a tier more than it should have:
 - Fixed protections can't be switched off, because they aren't fields; `min_count`, the noise
   range and window minimums can't go below their floors. The authorized tier must have an overlap
   check.
+- The overview can't show obfuscated per-study totals without noise (`obfuscation: NONE` with
+  `study_denominators: OBFUSCATED`), and it must be recomputed on both a new release and an
+  eligibility change.
+- An enum facet names its enum and has no bins; a binned facet has bins and no enum. Bins are at
+  least 5 years wide, with the open bin starting at 90 or earlier.
 - Unknown fields are rejected, so prose can't slip back in as an unchecked field.
 
 The tests also check what LinkML rules cannot express: tier names and stage numbers are unique,
-unavailable stages are inert, an approved policy names its noise key (`key_reference`), and every
-signed-in tier's limits include a query budget. They also confirm that every profile the policy
+unavailable stages are inert, an approved policy names its noise key (`key_reference`), every
+signed-in tier's limits include a query budget, and under overview obfuscation `TIER` the
+authorized tier's stage 2 uses `api_counting`. For facets, they check that names are unique, that
+`public_summary` and `overview` name only declared facets, that the overview's facets are within
+`public_summary`'s, and that each facet's slot and enum exist in the pinned BDC-HM, its
+`computed_from` column in the database model, and a summary class for it in the response schema. They also confirm that every profile the policy
 names exists in
 `summary-profiles.yaml`, and that `identity_rule` is a BDCHM class.
 
