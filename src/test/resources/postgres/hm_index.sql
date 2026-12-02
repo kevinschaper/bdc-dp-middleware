@@ -177,7 +177,9 @@ LANGUAGE sql IMMUTABLE
 SET search_path = pg_catalog
 AS $$
   SELECT jsonb_typeof(p_entry) = 'object'
-    AND NOT (p_entry ?| ARRAY['studies', 'record_count', 'records', 'outside_scope'])
+    AND NOT (p_entry ?| ARRAY['studies', 'record_count', 'records', 'outside_scope',
+                            'associated_participant', 'associated_person', 'associated_visit', 'identity',
+                            'consents', 'index_timepoint', 'originating_site', 'associated_evidence'])
     AND jsonb_typeof(p_entry -> 'id') IS NOT DISTINCT FROM 'string'
     AND btrim(coalesce(p_entry ->> 'id', '')) <> ''
     AND p_entry ->> 'count_mode' IS NOT DISTINCT FROM 'OBFUSCATED'
@@ -389,7 +391,7 @@ GRANT USAGE ON SCHEMA hm     TO rebuild_job, api_counting, api_public;
 ALTER DEFAULT PRIVILEGES FOR ROLE bdc_dp_owner IN SCHEMA hm
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO rebuild_job;
 ALTER DEFAULT PRIVILEGES FOR ROLE bdc_dp_owner IN SCHEMA hm
-  GRANT SELECT ON TABLES TO api_counting;
+  REVOKE SELECT ON TABLES FROM api_counting;
 -- Functions the owner creates later are not executable by PUBLIC either. This must be the
 -- global default: a per-schema default can only add privileges, never remove them.
 ALTER DEFAULT PRIVILEGES FOR ROLE bdc_dp_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
@@ -403,12 +405,26 @@ GRANT EXECUTE ON FUNCTION hm.create_release_partitions(text), hm.retire_release_
   TO rebuild_job;
 
 -- hm: the counting API reads everything
-GRANT SELECT ON ALL TABLES IN SCHEMA hm TO api_counting;
+-- Grant only named parents. A default/table-wide grant also reaches partitions and
+-- would let api_counting read participant_id directly from a child table.
+GRANT SELECT ON hm.participant_attribute, hm.study_baseline, hm.group_range,
+                hm.event, hm.term_closure, hm.term_member, hm.release_check, hm.public_summary
+  TO api_counting;
 -- ...except participant identifiers: counting works on participant numbers. No deployed
 -- role reads participant IDs; future provisioning (future/provisioning_hm_index.sql) will
 -- be the only one that maps numbers back to them.
 REVOKE SELECT ON hm.participant_ordinal FROM api_counting;
 GRANT SELECT (release, ordinal, research_study_id, consent_group) ON hm.participant_ordinal TO api_counting;
+-- Remove grants left on existing children by the former default privileges.
+DO $$
+DECLARE child regclass;
+BEGIN
+  FOR child IN SELECT relid FROM pg_partition_tree('hm.participant_ordinal'::regclass)
+               WHERE level > 0 LOOP
+    EXECUTE format('REVOKE ALL ON TABLE %s FROM api_counting', child);
+  END LOOP;
+END
+$$;
 
 -- hm: public summaries. api_public reads hm.public_summary and nothing else here. Every
 -- other hm table is participant-level and keyed by ordinal, so posting lists (term_member),

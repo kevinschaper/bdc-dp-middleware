@@ -458,3 +458,18 @@ history:
 | --- | --- | --- |
 | [`001_public_summary_overview.sql`](migrations/001_public_summary_overview.sql) | `bdc_dp_hm_index` | The overview row and `facets` on `hm.public_summary`, integrity checks on its keys, study lists and counts, and the `public_facets` and `overview_row` release checks |
 | [`002_release_overview.sql`](migrations/002_release_overview.sql) | `bdc_dp_metadata` | What the overview was computed under, on `catalog.release`, and `discovery_count_eligible` on eligibility decisions and `catalog.consent_group_current` |
+
+
+### Summary record-boundary hardening (migration 003)
+
+Summary response profiles reject inherited participant/record reference slots, even for exact-count
+responses. The fixed public table rejects the same slots in facet entries and values. This does
+not replace publisher validation of allowed concepts, bins, populations, or disclosure rules.
+Apply `migrations/003_summary_record_boundaries.sql` after 001 and 002 when upgrading an existing
+deployment. It rechecks stored public facets and aborts if a row contains a forbidden reference;
+rebuild the affected publication rather than bypassing the check. New deployments use the master DDL.
+
+Counting SELECT grants target named parent tables. Do not restore blanket SELECT defaults for
+`api_counting`: partitions would receive their own table grants, bypassing the parent column
+restriction on `participant_id`. Migration 003 removes old grants from participant-ordinal
+partitions; the public-summary SQL regression checks the restriction on a new partition.
