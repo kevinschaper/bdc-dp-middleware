@@ -539,7 +539,7 @@ classes:
         required: true
         description: >-
           The row's facets as JSON, in the response's class-first shape: the object TotalsSummaryResponse
-          (schema/summary-profiles.yaml) returns as summary, keyed by its class slots (demographics, participants,
+          (schema/app/summary-profiles.yaml) returns as summary, keyed by its class slots (demographics, participants,
           ...). Each facet entry is the summary class of its data model slot, with an id, summarized_slot and
           values; each value names its slot value (for example "sex": "FEMALE") or bin bounds. Every entry and
           value has count_mode OBFUSCATED and a count_status: REPORTED with a participant_count, or
@@ -590,7 +590,7 @@ enums:
   PublicTotalStatusEnum:
     description: >-
       Used by PublicSummary. Whether a fixed public table total is reported, below min_count, or withheld:
-      the response contract's total statuses, TOTAL_STATUSES in schema/generate_summary_profiles.py (its
+      the response contract's total statuses, TOTAL_STATUSES in schema/scripts/generate_summary_profiles.py (its
       CountStatusEnum without LISTED, which applies only to study entries). total_status is copied to the
       response's count_status unchanged. schema/tests/test_cross_schema.py fails if the two differ.
     permissible_values:

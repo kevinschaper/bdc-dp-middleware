@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from schema.generate_summary_profiles import TOTAL_STATUSES
+from schema.scripts.generate_summary_profiles import TOTAL_STATUSES
 
 ROOT = Path(__file__).resolve().parents[2]
 DDL = {name: ROOT / "schema" / "db" / f"{name}.sql" for name in ("hm_index", "metadata")}
@@ -35,7 +35,7 @@ def test_public_total_statuses_are_the_profiles_total_statuses():
     """total_status is copied to a response's count_status, so they must be the same values."""
     stored = set(load("schema", "db", "hm_index.yaml")["enums"]["PublicTotalStatusEnum"]["permissible_values"])
     assert stored == set(TOTAL_STATUSES)
-    assert stored <= set(load("schema", "summary-profiles.yaml")["enums"]["CountStatusEnum"]["permissible_values"])
+    assert stored <= set(load("schema", "app", "summary-profiles.yaml")["enums"]["CountStatusEnum"]["permissible_values"])
 
 
 def test_count_mode_copy_matches_the_profiles():

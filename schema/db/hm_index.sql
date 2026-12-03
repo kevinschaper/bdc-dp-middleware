@@ -168,7 +168,7 @@ $$;
 REVOKE ALL ON FUNCTION hm.valid_public_identifiers(text[], boolean) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION hm.valid_public_identifiers(text[], boolean) TO rebuild_job;
 
--- One facet entry or value as TotalsSummaryResponse (schema/summary-profiles.yaml) requires it: a
+-- One facet entry or value as TotalsSummaryResponse (schema/app/summary-profiles.yaml) requires it: a
 -- summary id, count_mode OBFUSCATED, and a count_status that says whether participant_count is
 -- there (REPORTED) or why not (BELOW_MIN_COUNT, WITHHELD); nothing only a counting response carries.
 CREATE FUNCTION hm.valid_public_count(p_entry jsonb)

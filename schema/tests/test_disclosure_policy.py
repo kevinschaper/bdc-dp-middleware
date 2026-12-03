@@ -21,7 +21,7 @@ POLICY = ROOT / "policy" / "disclosure-policy.yaml"
 BDCHM = ROOT / "schema" / "bdchm" / "bdchm.yaml" # the data model facets report
 HM_INDEX = ROOT / "schema" / "db" / "hm_index.yaml"  # the database model facets may be computed from
 SUMMARY = ROOT / "schema" / "bdchm" / "ext" / "summary.yaml" # the response schema facets are returned in
-PROFILES = ROOT / "schema" / "summary-profiles.yaml"  # the response contract each profile enforces
+PROFILES = ROOT / "schema" / "app" / "summary-profiles.yaml"  # the response contract each profile enforces
 INERT_STAGE_FIELDS = {"number", "available", "pool", "profile"}
 NUMERIC = {"integer", "decimal", "float", "double"}
 

@@ -13,7 +13,7 @@ import pytest
 import yaml
 from jsonschema import Draft202012Validator
 
-from schema.generate_summary_profiles import json_schema
+from schema.scripts.generate_summary_profiles import json_schema
 
 ROOT = Path(__file__).resolve().parents[2]
 ROWS = json.loads((ROOT / "schema" / "db" / "examples" / "public_summary_rows.json").read_text(encoding="utf-8"))
