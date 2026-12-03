@@ -1,0 +1,71 @@
+[
+  {
+    "release": "2026.10",
+    "filter_terms": [],
+    "total_status": "REPORTED",
+    "total_count": 1200,
+    "listed_studies": ["bdcdp:study/one", "bdcdp:study/two"],
+    "suppressed_study_count": 0,
+    "facets": {
+      "demographics": [
+        {"id": "bdcdp:summary/sex", "summarized_slot": "sex", "count_mode": "OBFUSCATED",
+         "count_status": "REPORTED", "participant_count": 1180,
+         "values": [
+           {"id": "bdcdp:summary/sex/FEMALE", "summarized_slot": "sex", "sex": "FEMALE",
+            "count_mode": "OBFUSCATED", "count_status": "REPORTED", "participant_count": 610},
+           {"id": "bdcdp:summary/sex/MALE", "summarized_slot": "sex", "sex": "MALE",
+            "count_mode": "OBFUSCATED", "count_status": "REPORTED", "participant_count": 570},
+           {"id": "bdcdp:summary/sex/UNKNOWN", "summarized_slot": "sex", "sex": "UNKNOWN",
+            "count_mode": "OBFUSCATED", "count_status": "BELOW_MIN_COUNT"}
+         ]},
+        {"id": "bdcdp:summary/race", "summarized_slot": "race", "count_mode": "OBFUSCATED",
+         "count_status": "REPORTED", "participant_count": 1150,
+         "values": [
+           {"id": "bdcdp:summary/race/WHITE", "summarized_slot": "race", "race": ["WHITE"],
+            "count_mode": "OBFUSCATED", "count_status": "REPORTED", "participant_count": 700},
+           {"id": "bdcdp:summary/race/ASIAN", "summarized_slot": "race", "race": ["ASIAN"],
+            "count_mode": "OBFUSCATED", "count_status": "WITHHELD"}
+         ]}
+      ],
+      "participants": [
+        {"id": "bdcdp:summary/age", "summarized_slot": "age_at_index", "count_mode": "OBFUSCATED",
+         "count_status": "REPORTED", "participant_count": 1100,
+         "values": [
+           {"id": "bdcdp:summary/age/40-50", "summarized_slot": "age_at_index", "bin_low": 40, "bin_high": 50,
+            "bin_unit": "a", "count_mode": "OBFUSCATED", "count_status": "REPORTED", "participant_count": 300},
+           {"id": "bdcdp:summary/age/90-", "summarized_slot": "age_at_index", "bin_low": 90, "bin_unit": "a",
+            "count_mode": "OBFUSCATED", "count_status": "BELOW_MIN_COUNT"}
+         ]}
+      ]
+    }
+  },
+  {
+    "release": "2026.10",
+    "filter_terms": ["HP:0000822", "MONDO:0005148"],
+    "total_status": "REPORTED",
+    "total_count": 140,
+    "listed_studies": ["bdcdp:study/one"],
+    "suppressed_study_count": 1,
+    "facets": {
+      "demographics": [
+        {"id": "bdcdp:summary/sex", "summarized_slot": "sex", "count_mode": "OBFUSCATED",
+         "count_status": "WITHHELD",
+         "values": [
+           {"id": "bdcdp:summary/sex/FEMALE", "summarized_slot": "sex", "sex": "FEMALE",
+            "count_mode": "OBFUSCATED", "count_status": "REPORTED", "participant_count": 72},
+           {"id": "bdcdp:summary/sex/MALE", "summarized_slot": "sex", "sex": "MALE",
+            "count_mode": "OBFUSCATED", "count_status": "WITHHELD"}
+         ]}
+      ]
+    }
+  },
+  {
+    "release": "2026.10",
+    "filter_terms": ["HP:0001250"],
+    "total_status": "BELOW_MIN_COUNT",
+    "total_count": null,
+    "listed_studies": [],
+    "suppressed_study_count": 2,
+    "facets": {}
+  }
+]

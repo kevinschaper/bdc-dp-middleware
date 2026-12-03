@@ -15,7 +15,9 @@ Views are checked for columns only.
 
 Also checks that every bdchm: CURIE in a class's or column's exact_mappings or related_mappings
 names a class or slot in the pinned BDC-HM (synthetic/bdchm.yaml), so a mapping to a slot the
-pinned version lacks fails here rather than at load time.
+pinned version lacks fails here rather than at load time; and that every enum annotated
+copy_of: FILE#ENUM (FILE relative to schema/) has exactly the values of that enum, for enums a
+model copies because it cannot import their source.
 
 Run from anywhere; default paths are resolved from the repository root:
 
@@ -112,6 +114,26 @@ def mappings(model_path, known):
     return found
 
 
+def copies(model_path):
+    """Enums annotated copy_of: FILE#ENUM whose values differ from that enum's."""
+    sv = SchemaView(str(model_path))
+    found = []
+    for name in sv.all_enums(imports=False):
+        enum = sv.get_enum(name)
+        source = ann(enum, "copy_of")
+        if not source:
+            continue
+        path, _, source_name = str(source).partition("#")
+        original = SchemaView(str(ROOT / "schema" / path)).get_enum(source_name)
+        if original is None:
+            found.append(f"{name}: copy_of {source}, which does not exist")
+            continue
+        mine, theirs = sorted(enum.permissible_values), sorted(original.permissible_values)
+        if mine != theirs:
+            found.append(f"{name}: values {mine} differ from {source} {theirs}")
+    return found
+
+
 def deparse(node):
     return RawStream()(node)
 
@@ -202,7 +224,10 @@ def compare(model_path, ddl_path):
                 found.append(f"{where}: range {mc['type']} but DDL type {dc['type']}")
             mentions = [ch for ch in dd["checks"] if re.search(rf"\b{c}\b", ch)]
             if mc["enum"] and not mc["enforced_by"]:
-                values = sorted({v for ch in mentions for v in re.findall(r"'([^']*)'", ch)})
+                # Where a CHECK lists the column's values (col IN (...)), read only those lists, so a
+                # table CHECK that also names another column's value is not mistaken for this enum.
+                lists = [m for ch in mentions for m in re.findall(rf"\b{c}\b\s+IN\s*\(([^)]*)\)", ch)]
+                values = sorted({v for text in (lists or mentions) for v in re.findall(r"'([^']*)'", text)})
                 if not mentions:
                     found.append(f"{where}: enum-ranged but no CHECK")
                 elif values != mc["enum"]:
@@ -220,6 +245,7 @@ def main(argv):
     known = bdchm_names(ROOT / BDCHM)
     found = [f"{Path(b).name}: {p}" for a, b in pairs for p in compare(a, b)]
     found += [f"{Path(a).name}: {p}" for a, _ in pairs for p in mappings(a, known)]
+    found += [f"{Path(a).name}: {p}" for a, _ in pairs for p in copies(a)]
     print("\n".join(found + [f"{len(found)} problem(s)"]))
     return 1 if found else 0
 

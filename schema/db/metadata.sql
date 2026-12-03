@@ -21,13 +21,23 @@ COMMENT ON SCHEMA access IS
 -- catalog: releases, terms, studies, curated consent meaning
 -- ---------------------------------------------------------------------
 
+-- The overview's total, studies and facets are its row in hm.public_summary (bdc_dp_hm_index).
+-- These columns record what that row was computed under, so the middleware can refuse a stale
+-- overview. Written by the rebuild job with the overview; they may be empty while a release is
+-- loading, and an active release must have them.
 CREATE TABLE catalog.release (
-  release         text PRIMARY KEY,                -- e.g. '2026.10'
-  delta_version   bigint      NOT NULL,            -- pinned version of the governed Delta tables
-  schema_version  text        NOT NULL,            -- bdchm_governed schema version
-  kg_version      text        NOT NULL,            -- pinned BDC-KG version for terms, closure and mappings
-  status          text        NOT NULL CHECK (status IN ('loading', 'active', 'retired')),
-  loaded_at       timestamptz NOT NULL
+  release                   text PRIMARY KEY,      -- e.g. '2026.10'
+  delta_version             bigint      NOT NULL,  -- pinned version of the governed Delta tables
+  schema_version            text        NOT NULL,  -- bdchm_governed schema version
+  kg_version                text        NOT NULL,  -- pinned BDC-KG version for terms, closure and mappings
+  status                    text        NOT NULL CHECK (status IN ('loading', 'active', 'retired')),
+  loaded_at                 timestamptz NOT NULL,
+  overview_policy_version   integer,               -- disclosure policy the overview was shaped under
+  eligibility_fingerprint   text,                  -- consent eligibility the overview was computed against
+  overview_computed_at      timestamptz,
+  CONSTRAINT release_overview_complete
+    CHECK (status <> 'active' OR num_nulls(overview_policy_version, eligibility_fingerprint,
+                                           overview_computed_at) = 0)
 );
 
 CREATE TABLE catalog.term (
@@ -97,6 +107,7 @@ CREATE TABLE catalog.consent_group_eligibility (   -- the portal's policy per co
   consent_group_id         text    CHECK (consent_group_id ~ '^phs\d{6}\.c\d+$'),
   version                  integer,
   consent_group_version    integer NOT NULL,       -- the consent_group version this decision was made against
+  discovery_count_eligible boolean NOT NULL,       -- participants appear in discovery counts
   exact_count_eligible     boolean NOT NULL,
   sharing_eligible         boolean NOT NULL,
   eligibility_approved_by  text    NOT NULL,
@@ -124,6 +135,7 @@ CREATE VIEW catalog.consent_group_current AS
          m.curated_on,
          d.version                                                        AS eligibility_version,
          coalesce(d.consent_group_version = m.version, false)             AS eligibility_is_current,
+         coalesce(d.consent_group_version = m.version AND d.discovery_count_eligible, false) AS discovery_count_eligible,
          coalesce(d.consent_group_version = m.version AND d.exact_count_eligible, false) AS exact_count_eligible,
          coalesce(d.consent_group_version = m.version AND d.sharing_eligible, false)     AS sharing_eligible,
          d.eligibility_approved_by,

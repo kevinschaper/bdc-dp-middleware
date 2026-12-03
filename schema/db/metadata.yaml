@@ -6,7 +6,7 @@ description: >-
   schema holds accounts, entitlements and the query ledger. Contains no
   participant-level data. See bdchm_db_common for the conventions.
 license: MIT
-version: 0.2.0
+version: 0.3.0
 
 prefixes:
   linkml: https://w3id.org/linkml/
@@ -23,11 +23,16 @@ imports:
   - ../../synthetic/bdchm
   - ../bdchm_governed
   - ./common
+  - ../policy               # TierNameEnum: the disclosure policy is the source of truth for tiers
 
 classes:
 
   Release:
-    description: One release of the governed data.
+    description: >-
+      One release of the governed data, with what its overview was computed under. The overview's
+      total, studies listed and facets are its row in hm.public_summary (bdc_dp_hm_index); these
+      values let the middleware refuse a stale overview. They may be empty while a release is
+      loading; an active release must have them.
     annotations:
       table: catalog.release
       origin: system
@@ -50,6 +55,24 @@ classes:
       loaded_at:
         range: datetime
         required: true
+      overview_policy_version:
+        range: integer
+        description: The disclosure policy_version the overview was shaped under. Required once the release is active.
+        annotations:
+          derivation: The policy_version the rebuild job loaded for the run that computed the overview.
+      eligibility_fingerprint:
+        description: >-
+          The consent eligibility the overview was computed against. Required once the release is active.
+          While it differs from the current fingerprint, no overview is served.
+        annotations:
+          derivation: >-
+            SHA-256 over the sorted (consent_group_id, eligibility_version, discovery_count_eligible) rows of
+            catalog.consent_group_current.
+      overview_computed_at:
+        range: datetime
+        description: When the overview was computed. Required once the release is active.
+        annotations:
+          derivation: Set by the rebuild job when it writes the overview values.
 
   CatalogTerm:
     description: >-
@@ -242,8 +265,8 @@ classes:
     is_a: GovernedConsentGroup
     description: >-
       The current consent meaning of each group with its current eligibility decision. A decision
-      made against an older meaning version does not apply, so exact_count_eligible and
-      sharing_eligible read false until eligibility is decided again; with no decision at all the
+      made against an older meaning version does not apply, so discovery_count_eligible,
+      exact_count_eligible and sharing_eligible read false until eligibility is decided again; with no decision at all the
       approval fields are empty.
     exact_mappings:
       - bdchmg:GovernedConsentGroup
@@ -444,7 +467,7 @@ classes:
       client_key:
         description: Hashed network address, recorded for the public tier only.
       tier:
-        range: TierEnum
+        range: TierNameEnum
         required: true
       stage:
         range: integer
@@ -473,10 +496,15 @@ classes:
 
 enums:
 
+  # A copy of the generated profiles' CountModeEnum (schema/summary-profiles.yaml), which is the source
+  # of truth. It cannot be imported: the profiles and the policy schema (imported above for tiers) both
+  # define min_count. schema/tests/check_schema.py fails if the two differ.
   CountModeEnum:
-    description: Whether a count was returned with noise or exact, as in the summary schema's count_mode.
+    description: Whether a count was returned with noise or exact; the response contract's count_mode.
+    annotations:
+      copy_of: summary-profiles.yaml#CountModeEnum
     permissible_values:
-      OBFUSCATED:
-        description: Exact count with consistent seeded noise applied.
       EXACT:
-        description: No noise; every contributing consent group is in the caller's exact scope.
+        description: The exact count.
+      OBFUSCATED:
+        description: Obfuscated as the disclosure policy's counting.noise says.

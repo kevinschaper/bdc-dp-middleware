@@ -63,7 +63,7 @@ def require_outputs(directory):
     return outputs
 
 def summary(require_generated=False):
-    check = validator(ROOT / "schema/summary.yaml", "SummaryResponse")
+    check = validator(ROOT / "scripts/legacy-summary.yaml", "SummaryResponse")
     schema_output = ROOT / "target/summary-schema"
     schema_output.mkdir(parents=True, exist_ok=True)
     (schema_output / "summary.schema.json").write_text(json.dumps(check.schema, indent=2))
