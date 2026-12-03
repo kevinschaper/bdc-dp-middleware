@@ -40,9 +40,7 @@ LANGUAGE sql IMMUTABLE
 SET search_path = pg_catalog
 AS $$
   SELECT jsonb_typeof(p_entry) = 'object'
-    AND NOT (p_entry ?| ARRAY['studies', 'record_count', 'records', 'outside_scope',
-                            'associated_participant', 'associated_person', 'associated_visit', 'identity',
-                            'consents', 'index_timepoint', 'originating_site', 'associated_evidence'])
+    AND NOT (p_entry ?| ARRAY['studies', 'record_count', 'records', 'outside_scope'])
     AND jsonb_typeof(p_entry -> 'id') IS NOT DISTINCT FROM 'string'
     AND btrim(coalesce(p_entry ->> 'id', '')) <> ''
     AND p_entry ->> 'count_mode' IS NOT DISTINCT FROM 'OBFUSCATED'

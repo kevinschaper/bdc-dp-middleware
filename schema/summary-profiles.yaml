@@ -169,17 +169,11 @@ classes:
       studies:
         range: DisclosedContribution
       count_status:
-        equals_string_in: &id007
+        equals_string_in: &id006
         - REPORTED
         - BELOW_MIN_COUNT
         - WITHHELD
-      associated_person: &id006
-        value_presence: ABSENT
-      consents: *id006
-      identity: *id006
-      index_timepoint: *id006
-      originating_site: *id006
-    rules: &id008
+    rules: &id007
     - preconditions:
         slot_conditions:
           participant_count:
@@ -204,11 +198,8 @@ classes:
       studies:
         range: DisclosedContribution
       count_status:
-        equals_string_in: *id007
-      associated_participant: *id006
-      associated_visit: *id006
-      identity: *id006
-    rules: *id008
+        equals_string_in: *id006
+    rules: *id007
   DisclosedConditionSummary:
     is_a: ConditionSummary
     description: A ConditionSummary as released. Its total has a count_status and states its count_mode.
@@ -222,12 +213,8 @@ classes:
       studies:
         range: DisclosedContribution
       count_status:
-        equals_string_in: *id007
-      associated_evidence: *id006
-      associated_participant: *id006
-      associated_visit: *id006
-      identity: *id006
-    rules: *id008
+        equals_string_in: *id006
+    rules: *id007
   DisclosedProcedureSummary:
     is_a: ProcedureSummary
     description: A ProcedureSummary as released. Its total has a count_status and states its count_mode.
@@ -241,11 +228,8 @@ classes:
       studies:
         range: DisclosedContribution
       count_status:
-        equals_string_in: *id007
-      associated_participant: *id006
-      associated_visit: *id006
-      identity: *id006
-    rules: *id008
+        equals_string_in: *id006
+    rules: *id007
   DisclosedDrugExposureSummary:
     is_a: DrugExposureSummary
     description: A DrugExposureSummary as released. Its total has a count_status and states its count_mode.
@@ -259,11 +243,8 @@ classes:
       studies:
         range: DisclosedContribution
       count_status:
-        equals_string_in: *id007
-      associated_participant: *id006
-      associated_visit: *id006
-      identity: *id006
-    rules: *id008
+        equals_string_in: *id006
+    rules: *id007
   DisclosedMeasurementObservationSummary:
     is_a: MeasurementObservationSummary
     description: A MeasurementObservationSummary as released. Its total has a count_status and states its count_mode.
@@ -277,10 +258,8 @@ classes:
       studies:
         range: DisclosedContribution
       count_status:
-        equals_string_in: *id007
-      associated_participant: *id006
-      associated_visit: *id006
-    rules: *id008
+        equals_string_in: *id006
+    rules: *id007
   DisclosedSummaryFacets:
     is_a: SummaryFacets
     slot_usage:
@@ -313,8 +292,8 @@ classes:
       summary:
         range: DisclosedSummaryFacets
       count_status:
-        equals_string_in: *id007
-    rules: *id008
+        equals_string_in: *id006
+    rules: *id007
   ListedStudyEntry:
     is_a: DisclosedStudySummary
     slot_usage:
@@ -326,7 +305,7 @@ classes:
   ObfuscatedStudyEntry:
     is_a: DisclosedStudySummary
     slot_usage:
-      count_mode: &id009
+      count_mode: &id008
         required: true
         equals_string: OBFUSCATED
       count_status:
@@ -334,7 +313,7 @@ classes:
   ObfuscatedContribution:
     is_a: DisclosedContribution
     slot_usage:
-      count_mode: *id009
+      count_mode: *id008
       count_status:
         required: true
   ExactStudyEntry:
@@ -361,18 +340,19 @@ classes:
   ObfuscatedOutsideScope:
     is_a: OutsideScopeCount
     slot_usage:
-      count_mode: *id009
+      count_mode: *id008
   TotalsParticipantSummary:
     is_a: DisclosedParticipantSummary
     slot_usage:
       values:
         range: TotalsParticipantSummary
-      count_status: &id010
+      count_status: &id009
         required: true
-      outside_scope: *id006
+      outside_scope: &id010
+        value_presence: ABSENT
       record_count: &id011
         value_presence: ABSENT
-      count_mode: *id009
+      count_mode: *id008
       studies: &id012
         maximum_cardinality: 0
   TotalsDemographySummary:
@@ -380,50 +360,50 @@ classes:
     slot_usage:
       values:
         range: TotalsDemographySummary
-      count_status: *id010
-      outside_scope: *id006
+      count_status: *id009
+      outside_scope: *id010
       record_count: *id011
-      count_mode: *id009
+      count_mode: *id008
       studies: *id012
   TotalsConditionSummary:
     is_a: DisclosedConditionSummary
     slot_usage:
       values:
         range: TotalsConditionSummary
-      count_status: *id010
-      outside_scope: *id006
+      count_status: *id009
+      outside_scope: *id010
       record_count: *id011
-      count_mode: *id009
+      count_mode: *id008
       studies: *id012
   TotalsProcedureSummary:
     is_a: DisclosedProcedureSummary
     slot_usage:
       values:
         range: TotalsProcedureSummary
-      count_status: *id010
-      outside_scope: *id006
+      count_status: *id009
+      outside_scope: *id010
       record_count: *id011
-      count_mode: *id009
+      count_mode: *id008
       studies: *id012
   TotalsDrugExposureSummary:
     is_a: DisclosedDrugExposureSummary
     slot_usage:
       values:
         range: TotalsDrugExposureSummary
-      count_status: *id010
-      outside_scope: *id006
+      count_status: *id009
+      outside_scope: *id010
       record_count: *id011
-      count_mode: *id009
+      count_mode: *id008
       studies: *id012
   TotalsMeasurementObservationSummary:
     is_a: DisclosedMeasurementObservationSummary
     slot_usage:
       values:
         range: TotalsMeasurementObservationSummary
-      count_status: *id010
-      outside_scope: *id006
+      count_status: *id009
+      outside_scope: *id010
       record_count: *id011
-      count_mode: *id009
+      count_mode: *id008
       studies: *id012
   TotalsSummaryFacets:
     is_a: DisclosedSummaryFacets
@@ -443,14 +423,14 @@ classes:
   TotalsSummaryResponse:
     is_a: DisclosedSummaryResponse
     slot_usage:
-      count_status: *id010
-      outside_scope: *id006
+      count_status: *id009
+      outside_scope: *id010
       studies:
         range: ListedStudyEntry
-      count_mode: *id009
+      count_mode: *id008
       summary:
         range: TotalsSummaryFacets
-      records: *id006
+      records: *id010
     annotations:
       releases:
         value:
@@ -468,10 +448,10 @@ classes:
         range: BreakdownParticipantSummary
       count_status: &id013
         required: true
-      outside_scope: *id006
+      outside_scope: *id010
       record_count: &id014
         value_presence: ABSENT
-      count_mode: *id009
+      count_mode: *id008
       studies: &id015
         range: ObfuscatedContribution
   BreakdownDemographySummary:
@@ -480,9 +460,9 @@ classes:
       values:
         range: BreakdownDemographySummary
       count_status: *id013
-      outside_scope: *id006
+      outside_scope: *id010
       record_count: *id014
-      count_mode: *id009
+      count_mode: *id008
       studies: *id015
   BreakdownConditionSummary:
     is_a: DisclosedConditionSummary
@@ -490,9 +470,9 @@ classes:
       values:
         range: BreakdownConditionSummary
       count_status: *id013
-      outside_scope: *id006
+      outside_scope: *id010
       record_count: *id014
-      count_mode: *id009
+      count_mode: *id008
       studies: *id015
   BreakdownProcedureSummary:
     is_a: DisclosedProcedureSummary
@@ -500,9 +480,9 @@ classes:
       values:
         range: BreakdownProcedureSummary
       count_status: *id013
-      outside_scope: *id006
+      outside_scope: *id010
       record_count: *id014
-      count_mode: *id009
+      count_mode: *id008
       studies: *id015
   BreakdownDrugExposureSummary:
     is_a: DisclosedDrugExposureSummary
@@ -510,9 +490,9 @@ classes:
       values:
         range: BreakdownDrugExposureSummary
       count_status: *id013
-      outside_scope: *id006
+      outside_scope: *id010
       record_count: *id014
-      count_mode: *id009
+      count_mode: *id008
       studies: *id015
   BreakdownMeasurementObservationSummary:
     is_a: DisclosedMeasurementObservationSummary
@@ -520,9 +500,9 @@ classes:
       values:
         range: BreakdownMeasurementObservationSummary
       count_status: *id013
-      outside_scope: *id006
+      outside_scope: *id010
       record_count: *id014
-      count_mode: *id009
+      count_mode: *id008
       studies: *id015
   BreakdownSummaryFacets:
     is_a: DisclosedSummaryFacets
@@ -543,13 +523,13 @@ classes:
     is_a: DisclosedSummaryResponse
     slot_usage:
       count_status: *id013
-      outside_scope: *id006
+      outside_scope: *id010
       studies:
         range: ObfuscatedStudyEntry
-      count_mode: *id009
+      count_mode: *id008
       summary:
         range: BreakdownSummaryFacets
-      records: *id006
+      records: *id010
     annotations:
       releases:
         value:
@@ -647,7 +627,7 @@ classes:
       outside_scope: *id019
       summary:
         range: ExactTotalsSummaryFacets
-      records: *id006
+      records: *id010
     annotations:
       releases:
         value:
@@ -671,55 +651,55 @@ classes:
     slot_usage:
       values:
         range: ExactBreakdownParticipantSummary
-      participant_count: *id006
-      count_status: *id006
-      count_mode: *id006
-      outside_scope: *id006
+      participant_count: *id010
+      count_status: *id010
+      count_mode: *id010
+      outside_scope: *id010
   ExactBreakdownDemographySummary:
     is_a: DisclosedDemographySummary
     slot_usage:
       values:
         range: ExactBreakdownDemographySummary
-      participant_count: *id006
-      count_status: *id006
-      count_mode: *id006
-      outside_scope: *id006
+      participant_count: *id010
+      count_status: *id010
+      count_mode: *id010
+      outside_scope: *id010
   ExactBreakdownConditionSummary:
     is_a: DisclosedConditionSummary
     slot_usage:
       values:
         range: ExactBreakdownConditionSummary
-      participant_count: *id006
-      count_status: *id006
-      count_mode: *id006
-      outside_scope: *id006
+      participant_count: *id010
+      count_status: *id010
+      count_mode: *id010
+      outside_scope: *id010
   ExactBreakdownProcedureSummary:
     is_a: DisclosedProcedureSummary
     slot_usage:
       values:
         range: ExactBreakdownProcedureSummary
-      participant_count: *id006
-      count_status: *id006
-      count_mode: *id006
-      outside_scope: *id006
+      participant_count: *id010
+      count_status: *id010
+      count_mode: *id010
+      outside_scope: *id010
   ExactBreakdownDrugExposureSummary:
     is_a: DisclosedDrugExposureSummary
     slot_usage:
       values:
         range: ExactBreakdownDrugExposureSummary
-      participant_count: *id006
-      count_status: *id006
-      count_mode: *id006
-      outside_scope: *id006
+      participant_count: *id010
+      count_status: *id010
+      count_mode: *id010
+      outside_scope: *id010
   ExactBreakdownMeasurementObservationSummary:
     is_a: DisclosedMeasurementObservationSummary
     slot_usage:
       values:
         range: ExactBreakdownMeasurementObservationSummary
-      participant_count: *id006
-      count_status: *id006
-      count_mode: *id006
-      outside_scope: *id006
+      participant_count: *id010
+      count_status: *id010
+      count_mode: *id010
+      outside_scope: *id010
   ExactBreakdownSummaryFacets:
     is_a: DisclosedSummaryFacets
     slot_usage:
@@ -738,13 +718,13 @@ classes:
   ExactBreakdownSummaryResponse:
     is_a: DisclosedSummaryResponse
     slot_usage:
-      participant_count: *id006
-      count_status: *id006
-      count_mode: *id006
-      outside_scope: *id006
+      participant_count: *id010
+      count_status: *id010
+      count_mode: *id010
+      outside_scope: *id010
       summary:
         range: ExactBreakdownSummaryFacets
-      records: *id006
+      records: *id010
     annotations:
       releases:
         value:

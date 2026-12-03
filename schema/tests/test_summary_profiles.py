@@ -353,37 +353,3 @@ def test_generator_is_reproducible():
     before = path.read_text()
     subprocess.run([sys.executable, str(SCHEMA_DIR / 'generate_summary_profiles.py')], check=True)  # noqa: S603
     assert path.read_text() == before
-
-
-@pytest.mark.parametrize("profile,factory", [
-    ("TotalsSummaryResponse", lambda: copy.deepcopy(TOTALS)),
-    ("BreakdownSummaryResponse", breakdown),
-    ("ExactTotalsSummaryResponse", exact_totals),
-    ("ExactBreakdownSummaryResponse", exact_breakdown),
-])
-@pytest.mark.parametrize("field", ["associated_participant", "associated_visit", "identity", "associated_evidence"])
-@pytest.mark.parametrize("nested", [False, True])
-def test_summary_profiles_reject_record_links(validators, profile, factory, field, nested):
-    data = factory()
-    node = data["summary"]["conditions"][0]
-    if nested:
-        child = copy.deepcopy(node)
-        child["id"] = "palette:nested"
-        node["values"] = [child]
-        node = child
-    assert validators[profile].is_valid(data)
-    node[field] = [] if field == "associated_evidence" else "participant:secret"
-    assert not validators[profile].is_valid(data)
-
-
-@pytest.mark.parametrize("field,value", [
-    ("associated_person", "person:secret"), ("consents", []),
-    ("index_timepoint", "timepoint:secret"), ("originating_site", "site:secret"),
-])
-def test_public_age_summary_rejects_record_links(validators, field, value):
-    data = copy.deepcopy(TOTALS)
-    data["summary"] = {"participants": [{
-        "id": "palette:age", "summarized_slot": "age_at_index",
-        "count_mode": "OBFUSCATED", "count_status": "WITHHELD", field: value,
-    }]}
-    assert not validators["TotalsSummaryResponse"].is_valid(data)

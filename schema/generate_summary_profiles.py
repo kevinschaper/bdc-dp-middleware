@@ -18,12 +18,6 @@ import yaml
 
 PROFILES = Path(__file__).resolve().parent / "summary-profiles.yaml"
 OBFUSCATED = {"required": True, "equals_string": "OBFUSCATED"}
-# These inherited BDCHM fields link an aggregate back to individual records.
-# Even exact-count profiles are summaries, not participant-data access.
-RECORD_LINK_SLOTS = {
-    "associated_participant", "associated_person", "associated_visit", "identity",
-    "consents", "index_timepoint", "originating_site", "associated_evidence",
-}
 OUTSIDE_SCOPE = {"range": "ObfuscatedOutsideScope"}
 ABSENT = {"value_presence": "ABSENT"}
 # A combined figure is reported or says why not; LISTED applies only to study entries.
@@ -297,8 +291,6 @@ def disclosed(classes, facets):
 
 def main():
     """Write deterministic LinkML profiles for policy review."""
-    from linkml_runtime import SchemaView
-
     directory = Path(__file__).resolve().parent
     extension = yaml.safe_load((directory / "summary.yaml").read_text())
     schema = {
@@ -323,11 +315,6 @@ def main():
     classes = schema["classes"]
     facets = {slot: extension["slots"][slot]["range"] for slot in extension["classes"]["SummaryFacets"]["slots"]}
     disclosed(classes, facets)
-    summary_view = SchemaView(str(directory / "summary.yaml"))
-    for base in facets.values():
-        usage = classes["Disclosed" + base]["slot_usage"]
-        for slot in sorted(RECORD_LINK_SLOTS.intersection(summary_view.class_slots(base))):
-            usage[slot] = ABSENT
     classes["ListedStudyEntry"] = {
         "is_a": "DisclosedStudySummary",
         "slot_usage": {

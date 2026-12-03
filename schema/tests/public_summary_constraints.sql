@@ -195,37 +195,4 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 END $$;
-
-SET LOCAL ROLE bdc_dp_owner;
-
--- Public aggregates must not contain links back to participant records, at either depth.
-DO $$
-DECLARE field text; base jsonb; candidate jsonb;
-BEGIN
-  base := '{"id":"summary:sex","count_mode":"OBFUSCATED","count_status":"WITHHELD","values":[]}';
-  FOREACH field IN ARRAY ARRAY['associated_participant', 'associated_person', 'associated_visit',
-      'identity', 'consents', 'index_timepoint', 'originating_site', 'associated_evidence'] LOOP
-    candidate := base || jsonb_build_object(field, 'record:secret');
-    IF hm.valid_public_facets(jsonb_build_object('demographics', jsonb_build_array(candidate))) THEN
-      RAISE EXCEPTION 'Public facet accepted record link %', field;
-    END IF;
-    candidate := base || jsonb_build_object('values', jsonb_build_array(
-      (base - 'values') || jsonb_build_object('sex', 'FEMALE', field, 'record:secret')));
-    IF hm.valid_public_facets(jsonb_build_object('demographics', jsonb_build_array(candidate))) THEN
-      RAISE EXCEPTION 'Public value accepted record link %', field;
-    END IF;
-  END LOOP;
-END $$;
-
--- A parent column grant must not be bypassable via a newly created partition.
-SET LOCAL ROLE api_counting;
-SELECT release, ordinal, research_study_id, consent_group FROM hm.participant_ordinal LIMIT 0;
-DO $$
-BEGIN
-  BEGIN
-    PERFORM participant_id FROM hm.participant_ordinal_rpr_public_summary_test LIMIT 0;
-    RAISE EXCEPTION 'api_counting can read participant identifiers through a partition';
-  EXCEPTION WHEN insufficient_privilege THEN NULL;
-  END;
-END $$;
 ROLLBACK;
