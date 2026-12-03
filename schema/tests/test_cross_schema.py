@@ -46,7 +46,7 @@ def test_count_mode_copy_matches_the_profiles():
 
 def test_ledger_tiers_are_the_policy_tiers():
     metadata = load("schema", "db", "metadata.yaml")
-    assert "../policy" in metadata["imports"]
+    assert "../app/policy" in metadata["imports"]
     assert metadata["classes"]["QueryLedgerEntry"]["attributes"]["tier"]["range"] == "TierNameEnum"
     assert "TierEnum" not in (load("schema", "db", "common.yaml").get("enums") or {})
 
@@ -62,7 +62,7 @@ def sql_facet_classes(sql):
 @pytest.mark.parametrize("path", [DDL["hm_index"], TEST_COPIES / "hm_index.sql"], ids=["ddl", "test-copy"])
 def test_sql_facet_slots_are_summary_facets(path):
     """hm.public_summary.facets is the response's summary object, keyed by SummaryFacets slots."""
-    assert sql_facet_classes(text(path)) == set(load("schema", "summary.yaml")["classes"]["SummaryFacets"]["slots"])
+    assert sql_facet_classes(text(path)) == set(load("schema", "bdchm", "ext", "summary.yaml")["classes"]["SummaryFacets"]["slots"])
 
 
 # --- max_terms --------------------------------------------------------------------------------
@@ -99,6 +99,6 @@ def granted_roles():
 
 def test_every_pool_is_a_database_role():
     """A stage's pool is the role its queries run as; every one must be granted something."""
-    pools = set(load("schema", "policy.yaml")["enums"]["PoolEnum"]["permissible_values"]) - {"none"}
+    pools = set(load("schema", "app", "policy.yaml")["enums"]["PoolEnum"]["permissible_values"]) - {"none"}
     assert pools, "PoolEnum has no pools"
     assert pools <= granted_roles(), pools - granted_roles()

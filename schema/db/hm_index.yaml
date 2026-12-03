@@ -20,8 +20,8 @@ default_range: string
 
 imports:
   - linkml:types
-  - ../../synthetic/bdchm
-  - ../bdchm_governed
+  - ../bdchm/bdchm
+  - ../bdchm/ext/bdchm_governed
   - ./common
 
 classes:

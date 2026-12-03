@@ -292,7 +292,7 @@ def disclosed(classes, facets):
 def main():
     """Write deterministic LinkML profiles for policy review."""
     directory = Path(__file__).resolve().parent
-    extension = yaml.safe_load((directory / "summary.yaml").read_text())
+    extension = yaml.safe_load((directory / "bdchm" / "ext" / "summary.yaml").read_text())
     schema = {
         "id": "https://w3id.org/tis-lab/study-palette/summary-profiles",
         "name": "study_palette_summary_profiles",
@@ -307,7 +307,7 @@ def main():
         "license": "MIT",
         "prefixes": extension["prefixes"],
         "default_prefix": "palette",
-        "imports": ["summary"],
+        "imports": ["bdchm/ext/summary"],
         "slots": SLOTS,
         "enums": {**ENUMS, **RELEASE_ENUMS},
         "classes": {},

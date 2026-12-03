@@ -424,7 +424,7 @@ condition was reported.
 `schema/tests/check_schema.py` compares each model with its DDL (columns,
 partitioning, keys, nullability, types, enum and pattern checks) and checks
 that every `bdchm:` mapping names a class or slot in the pinned BDC-HM
-(`synthetic/bdchm.yaml`). Every table and view in the DDL needs a model class
+(`schema/bdchm/bdchm.yaml`). Every table and view in the DDL needs a model class
 naming it in a `table` or `view` annotation. The future additions are checked
 too, so they keep matching the deployed models until they are applied. Run it after changing a model or
 its DDL:

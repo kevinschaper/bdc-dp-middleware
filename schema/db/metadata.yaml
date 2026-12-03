@@ -20,10 +20,10 @@ default_range: string
 
 imports:
   - linkml:types
-  - ../../synthetic/bdchm
-  - ../bdchm_governed
+  - ../bdchm/bdchm
+  - ../bdchm/ext/bdchm_governed
   - ./common
-  - ../policy               # TierNameEnum: the disclosure policy is the source of truth for tiers
+  - ../app/policy             # TierNameEnum: the disclosure policy is the source of truth for tiers
 
 classes:
 

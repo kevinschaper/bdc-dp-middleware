@@ -15,7 +15,7 @@ prefixes:
   palette: https://w3id.org/tis-lab/study-palette/
 default_prefix: palette
 imports:
-- summary
+- bdchm/ext/summary
 slots:
   min_count:
     description: The counting.min_count of the disclosure policy the response was shaped under.

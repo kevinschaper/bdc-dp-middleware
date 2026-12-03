@@ -17,8 +17,8 @@ default_prefix: palette
 default_range: string
 imports:
 - linkml:types
-- ../synthetic/bdchm
-- terms
+- ../bdchm
+- ./terms
 classes:
   Summary:
     mixin: true

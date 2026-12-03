@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 import yaml
 root = Path(__file__).resolve().parents[1]
-model = yaml.safe_load((root / 'synthetic/bdchm.yaml').read_text())
+model = yaml.safe_load((root / 'schema/bdchm/bdchm.yaml').read_text())
 fields = {'condition.relationship_to_participant': 'FamilyRelationshipEnum', 'demography.sex': 'SexEnum', 'demography.race': 'RaceEnum', 'demography.ethnicity': 'EthnicityEnum'}
 expected = {(field, label, value['meaning']) for field, name in fields.items()
             for label, value in model['enums'][name]['permissible_values'].items() if value and value.get('meaning')}

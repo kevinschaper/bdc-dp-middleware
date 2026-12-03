@@ -2,7 +2,7 @@ package gov.nih.nhlbi.bdc.dataportal.cohortbuilder.summary;
 
 import java.util.*;
 
-/** Exact enum meanings from pinned synthetic/bdchm.yaml; not clinical inference.
+/** Exact enum meanings from pinned schema/bdchm/bdchm.yaml; not clinical inference.
  * Normalize before bucketing so mixed label/CURIE observations retain distinct participant counts.
  */
 final class SummaryCodeMappings {

@@ -113,7 +113,7 @@ final class SummaryResponseMapper {
                 recorded,null,null,null,null,values));
     }
 
-    // Values pinned by synthetic/bdchm.yaml; schema validation also checks emitted payloads in CI.
+    // Values pinned by schema/bdchm/bdchm.yaml; schema validation also checks emitted payloads in CI.
     private static Set<String> demographicValues(String slot) {
         return switch (slot) {
             case "sex" -> Set.of("MALE", "FEMALE", "UNKNOWN");
