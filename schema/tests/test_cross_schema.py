@@ -17,7 +17,6 @@ from schema.generate_summary_profiles import TOTAL_STATUSES
 
 ROOT = Path(__file__).resolve().parents[2]
 DDL = {name: ROOT / "schema" / "db" / f"{name}.sql" for name in ("hm_index", "metadata")}
-MIGRATION_001 = ROOT / "schema" / "db" / "migrations" / "001_public_summary_overview.sql"
 TEST_COPIES = ROOT / "src" / "test" / "resources" / "postgres"
 
 
@@ -60,8 +59,7 @@ def sql_facet_classes(sql):
     return set(re.findall(r"'([^']+)'", match.group(1)))
 
 
-@pytest.mark.parametrize("path", [DDL["hm_index"], MIGRATION_001, TEST_COPIES / "hm_index.sql"],
-                         ids=["ddl", "migration-001", "test-copy"])
+@pytest.mark.parametrize("path", [DDL["hm_index"], TEST_COPIES / "hm_index.sql"], ids=["ddl", "test-copy"])
 def test_sql_facet_slots_are_summary_facets(path):
     """hm.public_summary.facets is the response's summary object, keyed by SummaryFacets slots."""
     assert sql_facet_classes(text(path)) == set(load("schema", "summary.yaml")["classes"]["SummaryFacets"]["slots"])
@@ -77,8 +75,7 @@ def public_table_depth():
     return depths.pop()
 
 
-@pytest.mark.parametrize("path", [DDL["hm_index"], MIGRATION_001, TEST_COPIES / "hm_index.sql"],
-                         ids=["ddl", "migration-001", "test-copy"])
+@pytest.mark.parametrize("path", [DDL["hm_index"], TEST_COPIES / "hm_index.sql"], ids=["ddl", "test-copy"])
 def test_filter_terms_check_matches_policy_max_terms(path):
     match = re.search(r"CHECK \(cardinality\(filter_terms\) BETWEEN (\d+) AND (\d+)\)", text(path))
     assert match, "the CHECK on filter_terms is missing"

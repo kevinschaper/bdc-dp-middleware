@@ -171,6 +171,10 @@ same difference and complementary suppression checks. It can be `WITHHELD` or
 `BELOW_MIN_COUNT`, and then carries no total and no facets. A missing row
 means unavailable, never zero.
 
+Not yet built in this repository: the rebuild job's `public_facets` and
+`overview_row` checks and the overview computation, and the curation that sets
+`discovery_count_eligible`. The DDL constrains what they write.
+
 ### Serving a public row
 
 Every row of `hm.public_summary`, the overview included, is served as a
@@ -444,17 +448,18 @@ imports as `./name`, and load each model with `gen-yaml` as well; it prints
 `slot_usage for undefined slot` errors for the `*Event` subclasses and for
 BDC-HM's `category`, which do not stop generation.
 
-CI (`.github/workflows/db-schema-validation.yaml`) runs both on every pull
-request and on pushes to `dev` and `main`.
+`python -m pytest schema/tests` runs the Python tests: the disclosure policy,
+the summary profiles, the example public rows
+([`examples/public_summary_rows.json`](examples/public_summary_rows.json)), and
+`test_cross_schema.py`, which checks facts stated in more than one schema
+against their source (facet slots, `max_terms`, total statuses, tiers, pools).
 
-### Migrations
+`schema/tests/public_summary_constraints.sql` and
+`release_overview_constraints.sql` are SQL regression scripts for the two
+databases. Run each as a test administrator against a disposable, initialized
+database; they roll back everything they create. They have not yet been run in
+CI.
 
-`hm_index.sql` and `metadata.sql` are complete: a new instance is built from
-them alone, with no migrations. [`migrations/`](migrations/) records how
-databases created from earlier DDL were upgraded, in order, and is kept as
-history:
-
-| Script | Database | Change |
-| --- | --- | --- |
-| [`001_public_summary_overview.sql`](migrations/001_public_summary_overview.sql) | `bdc_dp_hm_index` | The overview row and `facets` on `hm.public_summary`, integrity checks on its keys, study lists and counts, and the `public_facets` and `overview_row` release checks |
-| [`002_release_overview.sql`](migrations/002_release_overview.sql) | `bdc_dp_metadata` | What the overview was computed under, on `catalog.release`, and `discovery_count_eligible` on eligibility decisions and `catalog.consent_group_current` |
+CI (`.github/workflows/db-schema-validation.yaml`) runs `check_schema.py`,
+`gen-yaml` and the Python tests on every pull request and on pushes to `dev`
+and `main`.
