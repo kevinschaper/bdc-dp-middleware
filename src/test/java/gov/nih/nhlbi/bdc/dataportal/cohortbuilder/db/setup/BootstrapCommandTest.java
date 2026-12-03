@@ -3,8 +3,6 @@ package gov.nih.nhlbi.bdc.dataportal.cohortbuilder.db.setup;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 
 import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.cli.CliCommand;
 import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.cli.Commands;
@@ -61,14 +59,6 @@ class BootstrapCommandTest {
     void unreachablePostgresIsAnError() {
         assertThat(bootstrap("--db.host=127.0.0.1", "--db.port=1", "--db.name=d", "--db.user=u", "--bootstrap.clean"))
                 .isEqualTo(CliCommand.EXIT_ERROR);
-    }
-
-    @Test
-    void bundledScriptsAreCopiesOfSchemaDb() throws Exception {
-        assertThat(SetupDbCommand.read(BootstrapCommand.BOOTSTRAP))
-                .isEqualTo(Files.readString(Path.of("schema/db/bootstrap.sql")));
-        assertThat(SetupDbCommand.read(BootstrapCommand.CLEAN))
-                .isEqualTo(Files.readString(Path.of("schema/db/bootstrap-clean.sql")));
     }
 
     /** Every backslash command the bundled scripts use is one PsqlScript runs. */

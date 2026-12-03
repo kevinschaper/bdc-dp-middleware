@@ -20,7 +20,7 @@ import org.springframework.boot.ApplicationArguments;
 
 /**
  * The {@code bootstrap} command: prepares a PostgreSQL 16+ server for the schema scripts by
- * running the bundled copy of schema/db/bootstrap.sql ({@value #BOOTSTRAP}), which creates
+ * running bootstrap.sql ({@value #BOOTSTRAP}, kept only in src/main/resources/db), which creates
  * the roles, the databases bdc_dp_metadata and bdc_dp_hm_index, and their grants. With
  * {@code --bootstrap.clean} it first runs bootstrap-clean.sql ({@value #CLEAN}), which drops
  * them all. See {@link #USAGE}.

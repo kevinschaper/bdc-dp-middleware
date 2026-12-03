@@ -4,8 +4,8 @@
 -- bdc_dp_hm_index with all their data, ends every session connected to them, and drops
 -- the roles.
 --
---   psql -v ON_ERROR_STOP=1 -h HOST -U ADMIN -d postgres -f schema/db/bootstrap-clean.sql
---   psql -v ON_ERROR_STOP=1 -h HOST -U ADMIN -d postgres -f schema/db/bootstrap.sql
+--   psql -v ON_ERROR_STOP=1 -h HOST -U ADMIN -d postgres -f src/main/resources/db/bootstrap-clean.sql
+--   psql -v ON_ERROR_STOP=1 -h HOST -U ADMIN -d postgres -f src/main/resources/db/bootstrap.sql
 --
 -- Or paste it into pgAdmin's PSQL Tool, then paste bootstrap.sql.
 --
@@ -74,7 +74,7 @@ DO $$
 DECLARE
   role_name text;
 BEGIN
-  FOREACH role_name IN ARRAY ARRAY['deploy_migrations', 'rebuild_job', 'api_search',
+  FOREACH role_name IN ARRAY ARRAY['deploy_migrations', 'rebuild_job', 'middleware', 'api_search',
                                    'api_counting', 'api_public', 'clearinghouse'] LOOP
     BEGIN
       EXECUTE pg_catalog.format('DROP ROLE IF EXISTS %I', role_name);

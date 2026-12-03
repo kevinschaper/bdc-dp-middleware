@@ -36,6 +36,8 @@ public class JsonObjectLoadCommand extends CliCommand {
             Usage: java -jar app.jar load --db.name=DATABASE --db.user=USER [OPTIONS] PATH...
               Loads the JSON objects in each file, or each supported file under each
               directory, into PostgreSQL. Files: .yaml .yml .json .ndjson .jsonl, optionally .gz.
+              Each file's study is the name of the directory it's in; an object is stored
+              once per (study, type, id), and later copies in the same study are skipped.
             %sOptions:
               --load.schema=NAME            schema of the table (default %s)
               --load.table=NAME             table (default %s)

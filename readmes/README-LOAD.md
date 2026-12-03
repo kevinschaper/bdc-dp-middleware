@@ -3,16 +3,24 @@
 The service jar has a `load` command. It reads files of JSON objects (YAML or JSON)
 and stores each object as one row of a PostgreSQL table:
 
-| column | type    | value                                                        |
-|--------|---------|--------------------------------------------------------------|
-| `type` | `text`  | from the file name: the part between `-` and `--`            |
-| `id`   | `text`  | the object's top-level `id`                                  |
-| `data` | `jsonb` | the whole object                                             |
-| `file_path` | `text` | absolute path of the file the object was loaded from      |
+| column | type | value |
+|---|---|---|
+| `study` | `text` | the name of the directory the file is in |
+| `type` | `text` | from the file name: the part between `-` and `--` |
+| `id` | `text` | the object's top-level `id` |
+| `data` | `jsonb` | the whole object |
+| `file_path` | `text` | absolute path of the file the object was loaded from |
 
-The primary key is `(type, id, file_path)`. The same object loaded from two different
-files gives two rows. Loading the same file again skips its rows. For example, every object in
-`SYNTH1-Participant--data.yaml` gets type `Participant`.
+For example, every object in `data/study_one/SYNTH1-Participant--data.yaml` gets study
+`study_one` and type `Participant`.
+
+The primary key is `(study, type, id)`, so an object is stored once per study:
+
+- **Another file in the same study:** an object with the same type and id there is a
+  duplicate, and it's skipped.
+- **Another study:** the same type and id in another study's directory is a separate
+  row.
+- **Loading again:** loading the same files again skips their rows.
 
 ## Quick start
 
@@ -43,8 +51,9 @@ Only things inside the given database, and only when they're missing:
 
 1. the schema `--load.schema` (default `dp_data`),
 2. the table `--load.table` (default `json_object`) in it, with the columns above and
-   primary key `(type, id, file_path)`,
-3. on an existing table, any missing column, or the primary key if it's different.
+   primary key `(study, type, id)`,
+3. on an existing table, any missing column, or the primary key if it's different (see
+   [Tables from before `study`](#tables-from-before-study)).
 
 It checks the catalog first, so when everything already exists it runs no DDL at all.
 Objects it creates are owned by the user it connects as.
@@ -132,6 +141,13 @@ java -jar target/app.jar load --db.port=5433 --db.name=bdc_cohort_builder_dev --
 A top-level array is unwrapped, so each element is one object. Empty YAML documents
 are ignored.
 
+**Files must be in a study directory.** The study is the name of the directory a file
+is in, not of the directory given on the command line. Loading `data/` with
+`data/study_one/...` and `data/study_two/...` under it gives studies `study_one` and
+`study_two`. A file in a subdirectory, such as `data/study_one/extra/...`, gets study
+`extra`, so keep each study's files directly in its directory. A file in the root
+directory (`/file.json`) fails.
+
 **File names must contain the type** between a `-` and a `--`:
 `<anything>-<Type>--<anything>.<ext>`, for example `SYNTH1-Person--data.yaml`. The
 `-` used is the last one before the first `--`. A file without a type fails, and its
@@ -145,20 +161,20 @@ error is logged. Other files are still loaded.
 - **Bad rows are skipped, not fatal.** When a batch fails because of its data, it's
   rolled back and split in halves, again and again, until the failing rows are found
   on their own. Those rows are skipped and the rest are inserted. Data failures
-  include a duplicate `(type, id, file_path)`, a value PostgreSQL's `jsonb` rejects (such as a
+  include a duplicate `(study, type, id)`, a value PostgreSQL's `jsonb` rejects (such as a
   `\u0000` character), or a row that's too large.
 - **Objects without an id are skipped.** The top-level `id` must be a non-empty
   string or a number. Values that aren't objects are skipped too.
-- **Existing rows are kept.** If a `(type, id, file_path)` is already in the table, the
-  new row is skipped and logged. Loading the same files again, from the same location,
-  skips every row. See [Reloading](#reloading). `file_path` is the absolute path
-  without symbolic links resolved, so the same file reached through another path
-  (a moved checkout, a symlink) counts as a different file.
+- **Existing rows are kept.** If a `(study, type, id)` is already in the table, the new
+  row is skipped and logged, wherever it was loaded from. Loading the same files again
+  skips every row, even from another location, as long as the study directory has the
+  same name. See [Reloading](#reloading). The kept row's `file_path` says which file it
+  came from.
 - **Each skipped row is logged** at `WARN`, with its position in the file, its type
   and id, the reason, and the full JSON:
 
   ```
-  WARN ... JsonObjectLoader : Skipped object #3 in data/S-Thing--data.ndjson (type Thing, id r1): [23505] ERROR: duplicate key value violates unique constraint "json_object_pkey" ...: {"id":"r1",...}
+  WARN ... JsonObjectLoader : Skipped object #3 in data/S-Thing--data.ndjson (study data, type Thing, id r1): [23505] ERROR: duplicate key value violates unique constraint "json_object_pkey" ...: {"id":"r1",...}
   ```
 
 - **A failing file doesn't stop the others.** If a file can't be read or has no type,
@@ -200,8 +216,8 @@ psql -h localhost -U me -d mydb
 ```
 
 ```sql
--- rows per type
-SELECT type, count(*) FROM dp_data.json_object GROUP BY type ORDER BY type;
+-- rows per study and type
+SELECT study, type, count(*) FROM dp_data.json_object GROUP BY study, type ORDER BY study, type;
 
 -- rows per file
 SELECT file_path, count(*) FROM dp_data.json_object GROUP BY file_path ORDER BY file_path;
@@ -226,22 +242,45 @@ LIMIT 5;
 
 ## Reloading
 
-Rows whose `(type, id, file_path)` already exists are skipped, not replaced. To replace
+Rows whose `(study, type, id)` already exists are skipped, not replaced. To replace
 data, delete it first, then load again:
 
 ```sql
-DELETE FROM dp_data.json_object WHERE file_path LIKE '%/study_one/%';  -- one study folder
-DELETE FROM dp_data.json_object WHERE type = 'Participant';           -- one type
-TRUNCATE dp_data.json_object;                                         -- everything
+DELETE FROM dp_data.json_object WHERE study = 'study_one';              -- one study
+DELETE FROM dp_data.json_object WHERE type = 'Participant';             -- one type
+TRUNCATE dp_data.json_object;                                           -- everything
 ```
 
-### Tables from before `file_path`
+### Tables from before `study`
 
-Tables created before the `file_path` column existed have primary key `(type, id)`.
-The loader adds the column and switches the primary key to `(type, id, file_path)`.
-If the table already has rows, those rows have no `file_path`, so the load stops with
-`... has rows without type, id or file_path ... Nothing was changed.` Either delete
-them (`TRUNCATE`) and load again, or fill in their `file_path` with an `UPDATE`.
+Tables created before the `study` column have primary key `(type, id, file_path)`, or
+`(type, id)` if they're older still. The loader:
+
+1. adds the `study` column;
+2. sets each existing row's `study` to the name of its `file_path`'s directory, the
+   same way new rows get it;
+3. switches the primary key to `(study, type, id)`.
+
+All of this is one transaction, and it fails, changing nothing, in two cases:
+
+- **The same object in two files of one study:** the old key allowed that, and the new
+  one doesn't. The load stops with `... has the same object in more than one file of a
+  study ... Nothing was changed.` These rows are the duplicates:
+
+  ```sql
+  SELECT study, type, id, array_agg(file_path)
+  FROM (SELECT substring(file_path FROM '([^/\\]+)[/\\][^/\\]*$') AS study, type, id, file_path
+        FROM dp_data.json_object) t
+  GROUP BY study, type, id HAVING count(*) > 1;
+  ```
+
+  Delete the extra rows, or `TRUNCATE` and load again.
+- **Rows without `file_path`:** tables from before `file_path` have rows with no path,
+  so their study can't be found. The load stops with `... has rows without type, id
+  or file_path ... Nothing was changed.` Delete them (`TRUNCATE`) and load again, or
+  set their `file_path` or `study` with an `UPDATE`.
+
+Changing the key needs the table's owner, or a superuser.
 
 To keep different loads apart, use a different table or schema, for example
 `--load.table=json_object_test`.
@@ -258,8 +297,10 @@ To keep different loads apart, use a different table or schema, for example
 | `permission denied for schema ...` | The user can't create the table there, or can't use the schema. Grant `USAGE` and `CREATE` on the schema, or have the table created for the user. |
 | `File name has no type between '-' and '--'` | Rename the file to `<prefix>-<Type>--<suffix>.<ext>`, or load it through code with a `JsonObjectLoader` subclass that overrides `typeOf`. |
 | `Unknown command: ...` | The first argument isn't a command. Run `java -jar target/app.jar help`. |
-| Many `Skipped object ... duplicate key` lines | Those objects were already loaded from that file. See [Reloading](#reloading). |
-| `... has rows without type, id or file_path ...` | The table is from before `file_path`. See [Tables from before `file_path`](#tables-from-before-file_path). |
+| Many `Skipped object ... duplicate key` lines | Those objects were already loaded for that study, from this file or another one in the same directory. See [Reloading](#reloading). |
+| `File isn't in a study directory` | The file is in the root directory. Move it into a directory named after its study. |
+| `... has the same object in more than one file of a study ...` | The table is from before `study`, and a study has duplicates. See [Tables from before `study`](#tables-from-before-study). |
+| `... has rows without type, id or file_path ...` | The table is from before `file_path`. See [Tables from before `study`](#tables-from-before-study). |
 
 ## Using it from code
 
@@ -277,6 +318,7 @@ JsonObjectPathLoader.Result all = new JsonObjectPathLoader(file -> loader)
 ```
 
 `JsonObjectLoader` can be subclassed to change how a file's type is found (`typeOf`),
+its study (`studyOf`),
 which files are picked from directories (`supports`), how formats are detected
 (`formatOf`), how objects are read (`read`), how ids are taken (`idOf`), and what's
 stored in `file_path` (`filePathOf`).

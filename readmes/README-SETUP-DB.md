@@ -12,8 +12,8 @@ The scripts in the jar are exact copies of `schema/db/metadata.sql` and
 `schema/db/hm_index.sql`. A unit test fails the build if they differ.
 
 The command runs these scripts and does nothing else. It doesn't create databases,
-roles or grants. Those come from the [`bootstrap`](../schema/db/README-bootstrap.md#the-jars-bootstrap-command)
-command, which runs `schema/db/bootstrap.sql`. So the order on a new server is:
+roles or grants. Those come from the [`bootstrap`](README-bootstrap.md#the-jars-bootstrap-command)
+command, which runs the jar's [`bootstrap.sql`](../src/main/resources/db/bootstrap.sql). So the order on a new server is:
 
 | Step | Command | Connects as |
 |---|---|---|
@@ -59,7 +59,7 @@ On Azure, `deploy_migrations` is an Entra principal. Use a token as its password
 for both databases. Every session it opens there runs as `bdc_dp_owner`, so everything
 the scripts create belongs to `bdc_dp_owner`, and the scripts' `ALTER DEFAULT PRIVILEGES
 FOR ROLE bdc_dp_owner` works. See
-[README-bootstrap.md](../schema/db/README-bootstrap.md#acting-as-the-owner).
+[README-bootstrap.md](README-bootstrap.md#acting-as-the-owner).
 
 To connect as another user, pass `--db.user`. On a development server, that can be a
 superuser. Objects then belong to whichever role that session runs as.
@@ -148,19 +148,6 @@ ERROR ... SetupDbCommand : Script hm failed; its transaction was rolled back, it
 | `permission denied for database ...` | The user has no `CONNECT` on that database. `bootstrap.sql` grants it to `deploy_migrations`; re-run `bootstrap`. |
 | `schema "..." already exists` | The database already has that script's schemas. On a development server, drop them (`DROP SCHEMA hm CASCADE;`), or start over with `bootstrap --bootstrap.clean`. |
 | `must be member of role "bdc_dp_owner"` / `permission denied ...` | The session doesn't run as `bdc_dp_owner`. Connect as `deploy_migrations` after `bootstrap`, or as a superuser on a development server. |
-
-## Re-runnable versions
-
-`src/main/resources/db/hm_index-enhanced.sql` and `metadata-enhanced.sql` are versions
-of the two scripts that are safe to run again: each is one explicit transaction,
-creates only what's missing, adds missing columns, creates missing roles `NOLOGIN`,
-grants `TEMPORARY` on the current database instead of `bdc_dp_hm_index`, and stops
-without changing anything when an existing table or index differs. `setup-db` doesn't
-run them. To try one by hand:
-
-```bash
-psql -v ON_ERROR_STOP=1 -U deploy_migrations -d bdc_dp_hm_index -f src/main/resources/db/hm_index-enhanced.sql
-```
 
 ## Running the PostgreSQL tests
 

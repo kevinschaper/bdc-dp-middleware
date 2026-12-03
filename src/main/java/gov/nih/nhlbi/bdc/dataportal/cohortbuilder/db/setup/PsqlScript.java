@@ -15,9 +15,9 @@ import gov.nih.nhlbi.bdc.dataportal.cohortbuilder.db.load.JsonObjectPathLoader;
 
 /**
  * Runs a psql script without psql, for servers and containers that don't have it. It
- * covers the subset of psql that schema/db/bootstrap.sql and bootstrap-clean.sql use, and
- * rejects any other backslash command, so a script that needs more fails instead of
- * running differently than under psql.
+ * covers the subset of psql that bootstrap.sql and bootstrap-clean.sql (in
+ * src/main/resources/db) use, and rejects any other backslash command, so a script that
+ * needs more fails instead of running differently than under psql.
  *
  * <p>SQL is split into statements at semicolons outside quotes ({@code '...'},
  * {@code "..."}, {@code $tag$...$tag$}) and comments, and each statement is sent on its

@@ -86,22 +86,29 @@ class JsonObjectLoaderPgTest {
                 String.class)).isEqualTo("100001");
         assertThat(jdbc.queryForList("SELECT DISTINCT file_path FROM " + schema + ".obj", String.class))
                 .containsExactly(SAMPLE.toAbsolutePath().normalize().toString());
-        assertThat(primaryKey()).containsExactly("type", "id", "file_path");
+        assertThat(jdbc.queryForList("SELECT DISTINCT study FROM " + schema + ".obj", String.class))
+                .containsExactly("study_one");
+        assertThat(primaryKey()).containsExactly("study", "type", "id");
     }
 
     @Test
-    void sameObjectInTwoFilesGivesTwoRows() throws Exception {
-        Path a = Files.writeString(dir.resolve("A-Thing--data.json"), "{\"id\":\"x\",\"v\":1}");
-        Path b = Files.writeString(Files.createDirectories(dir.resolve("sub")).resolve("../B-Thing--data.json"),
-                "{\"id\":\"x\",\"v\":2}");
+    void anObjectIsStoredOncePerStudy() throws Exception {
+        Path studyA = Files.createDirectories(dir.resolve("study_a"));
+        Path studyB = Files.createDirectories(dir.resolve("study_b"));
+        Path a1 = Files.writeString(studyA.resolve("A1-Thing--data.json"), "{\"id\":\"x\",\"v\":1}");
+        Path a2 = Files.writeString(studyA.resolve("A2-Thing--data.json"), "{\"id\":\"x\",\"v\":2}");
+        Path b = Files.writeString(Files.createDirectories(studyB.resolve("sub")).resolve("../B-Thing--data.json"),
+                "{\"id\":\"x\",\"v\":3}");
 
-        assertThat(loader(10).load(a).inserted()).isEqualTo(1);
-        assertThat(loader(10).load(b).inserted()).isEqualTo(1);
-        assertThat(loader(10).load(a).skipped()).isEqualTo(1); // same file again
+        assertThat(loader(10).load(a1).inserted()).isEqualTo(1);
+        assertThat(loader(10).load(a2).skipped()).isEqualTo(1); // same study, another file
+        assertThat(loader(10).load(b).inserted()).isEqualTo(1); // another study
+        assertThat(loader(10).load(a1).skipped()).isEqualTo(1); // same file again
 
-        assertThat(jdbc.queryForList("SELECT file_path FROM " + schema + ".obj WHERE id = 'x' ORDER BY file_path",
-                String.class))
-                .containsExactly(a.toAbsolutePath().toString(), dir.resolve("B-Thing--data.json").toAbsolutePath().toString());
+        assertThat(jdbc.queryForList("SELECT study || ' ' || (data->>'v') || ' ' || file_path FROM " + schema
+                + ".obj WHERE id = 'x' ORDER BY study", String.class))
+                .containsExactly("study_a 1 " + a1.toAbsolutePath(),
+                        "study_b 3 " + studyB.resolve("B-Thing--data.json").toAbsolutePath());
     }
 
     @Test
@@ -111,7 +118,44 @@ class JsonObjectLoaderPgTest {
         Path file = Files.writeString(dir.resolve("S-Thing--data.json"), "{\"id\":\"a\"}");
 
         assertThat(loader(10).load(file).inserted()).isEqualTo(1);
+        assertThat(primaryKey()).containsExactly("study", "type", "id");
+    }
+
+    @Test
+    void fillsStudyFromFilePathWhenUpgradingATable() throws Exception {
+        jdbc.execute("CREATE SCHEMA " + schema);
+        jdbc.execute("CREATE TABLE " + schema + ".obj (type text NOT NULL, id text NOT NULL, data jsonb NOT NULL,"
+                + " file_path text NOT NULL, PRIMARY KEY (type, id, file_path))");
+        jdbc.execute("INSERT INTO " + schema + ".obj VALUES"
+                + " ('Thing', 'old1', '{}', '/data/study_one/S-Thing--data.json'),"
+                + " ('Thing', 'old2', '{}', 'C:\\data\\study_two\\S-Thing--data.json')");
+        Path file = Files.writeString(dir.resolve("S-Thing--data.json"), "{\"id\":\"a\"}");
+
+        assertThat(loader(10).load(file).inserted()).isEqualTo(1);
+
+        assertThat(primaryKey()).containsExactly("study", "type", "id");
+        assertThat(jdbc.queryForList("SELECT id || ' ' || study FROM " + schema + ".obj ORDER BY id", String.class))
+                .containsExactly("a " + dir.getFileName(), "old1 study_one", "old2 study_two");
+    }
+
+    @Test
+    void refusesToChangeTheKeyWhenAStudyHasTheSameObjectTwice() throws Exception {
+        jdbc.execute("CREATE SCHEMA " + schema);
+        jdbc.execute("CREATE TABLE " + schema + ".obj (type text NOT NULL, id text NOT NULL, data jsonb NOT NULL,"
+                + " file_path text NOT NULL, PRIMARY KEY (type, id, file_path))");
+        jdbc.execute("INSERT INTO " + schema + ".obj VALUES"
+                + " ('Thing', 'x', '{}', '/data/study_one/A-Thing--data.json'),"
+                + " ('Thing', 'x', '{}', '/data/study_one/B-Thing--data.json')");
+        Path file = Files.writeString(dir.resolve("S-Thing--data.json"), "{\"id\":\"a\"}");
+
+        assertThatThrownBy(() -> loader(10).load(file))
+                .isInstanceOf(SQLException.class)
+                .hasMessageContaining("the same object in more than one file of a study")
+                .hasMessageContaining("Nothing was changed");
+
         assertThat(primaryKey()).containsExactly("type", "id", "file_path");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM information_schema.columns WHERE table_schema = ?"
+                + " AND table_name = 'obj' AND column_name = 'study'", Long.class, schema)).isZero();
     }
 
     @Test

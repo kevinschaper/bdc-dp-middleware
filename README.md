@@ -35,20 +35,23 @@ Then open <http://localhost:8080/cb/graphiql>
 
 The jar can also load files of JSON objects (YAML, JSON, NDJSON) into a PostgreSQL
 `jsonb` table in a database and as a user you name:
-`java -jar target/app.jar load --db.name=DATABASE --db.user=USER <file-or-dir>`. See
+`java -jar target/app.jar load --db.name=DATABASE --db.user=USER <file-or-dir>`. Each
+object's study is the name of the directory its file is in, and the table's key is
+`(study, type, id)`. See
 [readmes/README-LOAD.md](readmes/README-LOAD.md) for options, behavior and troubleshooting.
 
 ## Bootstrap a PostgreSQL server
 
 `java -jar target/app.jar bootstrap --db.name=postgres --db.user=ADMIN` prepares a
-PostgreSQL 16+ server for the schema scripts. It runs the jar's copy of
-[`schema/db/bootstrap.sql`](schema/db/bootstrap.sql), which creates the roles, the
-databases `bdc_dp_metadata` and `bdc_dp_hm_index`, and their grants. It's safe to
-re-run, and it needs no `psql`. `--bootstrap.clean` first drops everything the script
+PostgreSQL 16+ server for the schema scripts. It runs
+[`src/main/resources/db/bootstrap.sql`](src/main/resources/db/bootstrap.sql), bundled in
+the jar, which creates the roles, the databases `bdc_dp_metadata` and `bdc_dp_hm_index`, and their grants. The middleware
+logs in as `middleware` and switches to `api_search`, `api_counting` or `api_public` with
+`SET ROLE`; those three don't log in. It's safe to re-run, and it needs no `psql`. `--bootstrap.clean` first drops everything the script
 creates (development servers only); a role it can't drop is kept, with a warning. The
 password comes from `--db.password` or `PGPASSWORD`, and the port from `--db.port` or
 `PGPORT`, else 5432. It takes the same connection options as `load`. See
-[schema/db/README-bootstrap.md](schema/db/README-bootstrap.md#the-jars-bootstrap-command).
+[readmes/README-bootstrap.md](readmes/README-bootstrap.md#the-jars-bootstrap-command).
 
 ## Set up the database schemas in PostgreSQL
 
@@ -60,6 +63,18 @@ makes act as `bdc_dp_owner`, and does no other setup. A script that fails change
 nothing. The password comes from `--db.password` or `PGPASSWORD`, and the port from
 `--db.port` or `PGPORT`. See
 [readmes/README-SETUP-DB.md](readmes/README-SETUP-DB.md).
+
+The schema was last updated to add the fixed public table `hm.public_summary`, two release
+checks and the `middleware` role. What changed and what's still to do (Java and tests):
+[readmes/README-SCHEMA-UPDATE-PUBLIC-SUMMARY.md](readmes/README-SCHEMA-UPDATE-PUBLIC-SUMMARY.md).
+
+`deploy_migrations` changes the schemas and `rebuild_job` loads each release's data. What
+each one can do and when to use it:
+[readmes/README-ROLES-DEPLOY-VS-REBUILD.md](readmes/README-ROLES-DEPLOY-VS-REBUILD.md).
+
+Copying this work into another repo: which files aren't in `dev`, what each is for, what
+it needs, and why only `load` and the SQL files are needed now:
+[readmes/README-FILES-TO-COPY.md](readmes/README-FILES-TO-COPY.md).
 
 ## Number a release's participants
 
@@ -87,6 +102,32 @@ does the same for `MeasurementObservation` objects: `observation_type` is the co
 `value_quantity`'s `value_decimal` (else `value_integer`), `operator` and `unit` are the
 value, and only the release's `MeasurementObservation` rows are replaced. See
 [readmes/README-PARSE-MEASUREMENT-OBSERVATION-EVENT.md](readmes/README-PARSE-MEASUREMENT-OBSERVATION-EVENT.md).
+
+## Fill participant tables with SQL files
+
+`src/main/resources/db/parse/` has SQL files that fill `hm` tables entirely in SQL, for a
+source json_object table in the same database as `hm`. Run them in psql or pgAdmin after
+`SET parse.release = '...'`:
+
+- `participant_ordinal.sql`: the SQL equivalent of `parse-participant-ordinal`. See
+  [readmes/README-SQL-PARTICIPANT-ORDINAL.md](readmes/README-SQL-PARTICIPANT-ORDINAL.md).
+- `participant_attribute.sql`: fills `hm.participant_attribute` (sex, ethnicity, race,
+  ages) for participants already numbered. See
+  [readmes/README-SQL-PARTICIPANT-ATTRIBUTE.md](readmes/README-SQL-PARTICIPANT-ATTRIBUTE.md).
+- `condition_event.sql`: the SQL equivalent of `parse-condition-event`. Fills the
+  release's `Condition` rows of `hm.event`, with each participant's ordinal from
+  `hm.participant_ordinal`. See
+  [readmes/README-SQL-CONDITION-EVENT.md](readmes/README-SQL-CONDITION-EVENT.md).
+- `measurement_observation_event.sql`: the SQL equivalent of
+  `parse-measurement-observation-event`. Fills the release's `MeasurementObservation`
+  rows of `hm.event` the same way. See
+  [readmes/README-SQL-MEASUREMENT-OBSERVATION-EVENT.md](readmes/README-SQL-MEASUREMENT-OBSERVATION-EVENT.md).
+- `drug_exposure_event.sql`: fills the release's `DrugExposure` rows of `hm.event` the
+  same way (no command does this yet). See
+  [readmes/README-SQL-DRUG-EXPOSURE-EVENT.md](readmes/README-SQL-DRUG-EXPOSURE-EVENT.md).
+- `release_check_pass_all.sql`: development only. Records all of a release's checks in
+  `hm.release_check` as passed, without checking anything, so `search` will serve it. See
+  [readmes/README-SQL-RELEASE-CHECK-PASS-ALL.md](readmes/README-SQL-RELEASE-CHECK-PASS-ALL.md).
 
 ## Routing
 

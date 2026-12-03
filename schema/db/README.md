@@ -6,15 +6,15 @@ Two Postgres databases on one Azure Database for PostgreSQL server support the
 BDC Data Portal Cohort Builder. Every account that connects is an Entra
 identity; no role has a password.
 
-These files support querying only: term search, public and signed-in
-summaries, and counts for approved researchers. Participant-level access
+These files support querying only: term search, summaries for the public
+and authenticated tiers, and exact counts for the authorized tier. Tier names
+follow the disclosure policy (bdc-dp-middleware `policy/disclosure-policy.yaml`). Participant-level access
 (provisioning), Azure AI Search (the document generator) and stored cohorts
 are future additions, kept apart in [`future/`](future/README.md) and not
 deployed.
 
 | File | What it holds |
 |---|---|
-| `bootstrap.sql` | Run once per server by an administrator, before the two `.sql` files below: roles, both databases, `CONNECT` grants. See [README-bootstrap.md](README-bootstrap.md) |
 | `common.yaml` | Conventions, slots and enums shared by both databases |
 | `metadata.yaml`, `metadata.sql` | `bdc_dp_metadata`: schemas `catalog` and `access` |
 | `hm_index.yaml`, `hm_index.sql` | `bdc_dp_hm_index`: schema `hm`, and the release partition functions |
@@ -31,7 +31,10 @@ grants at the end. They must agree; see [Validation](#validation).
 |---|---|---|---|
 | `bdc_dp_metadata` | `catalog` | Releases, terms and their closure, studies, variable mappings, consent groups and eligibility, the stigmatizing-concept list, term availability, the term resolution cache | No |
 | | `access` | Accounts, entitlements, the query ledger | No, but sensitive |
-| `bdc_dp_hm_index` | `hm` | The participant-level projection of BDC-HM: participant numbers, attributes, events, posting lists, release checks | Yes |
+| `bdc_dp_hm_index` | `hm` | The participant-level projection of BDC-HM: participant numbers, attributes, events, posting lists, release checks; and the fixed public table (`hm.public_summary`) | Yes, except `hm.public_summary` |
+
+The `cohort` schema (stored cohorts and the overlap check's released sets) is
+a future addition; see [`future/COHORTS.md`](future/COHORTS.md).
 
 The database boundary keeps search-facing identities away from participant
 data: a role without `CONNECT` on `bdc_dp_hm_index` cannot reach it at all.
@@ -46,11 +49,14 @@ partitioned by release:
 
 1. The rebuild job calls `hm.create_release_partitions('2026.10')`, which adds
    one partition per table.
-2. It loads the release, writes `hm.release_check` rows, and activates the
-   release in `catalog.release` only if every check passed.
+2. It loads the release, builds `hm.public_summary`, copies that table's
+   one-term study listings into `catalog.term_availability`, writes
+   `hm.release_check` rows, and activates the release in `catalog.release`
+   only if every check passed.
 3. When a release is retired, it is marked retired in `catalog.release`, then
    `hm.retire_release_partitions('2026.10')` detaches and drops its partitions.
    `bdc_dp_hm_index` cannot check the first step, so the caller must do it.
+   Retiring also drops the release's `hm.public_summary` rows.
 
 `hm.release_check` is not partitioned. It is the permanent record of what was
 verified before each release was served, and the rebuild job cannot delete
@@ -65,35 +71,166 @@ and sharing, each naming the meaning version it was made against.
 changed since the decision, the group reads as ineligible until eligibility is
 decided again.
 
+### The fixed public table
+
+`hm.public_summary` holds every public answer before anyone asks: one row per
+filter of one or two terms combined with And, plus one overview row with an
+empty filter, built by the rebuild job from the `present` posting lists in
+`hm.term_member` (status `PRESENT`, or any record for classes with no
+status) over one population. Other status rules are never public. Rows hold
+released values only: totals already obfuscated, studies listed without
+counts, below-threshold studies counted. Because every row is known at build
+time, the job withholds any pair of rows whose difference would fall below
+`min_count` before the release is activated. `api_public` reads this table and
+nothing else in `bdc_dp_hm_index`, so it never sees an exact count or a
+participant. The disclosure policy serves public stages 2–3 and
+authenticated stage 2 from it.
+
+`listed_studies` is the only place the database decides which studies clear
+`min_count` for a term. Term search runs as `api_search`, which cannot connect
+to `bdc_dp_hm_index`, so the rebuild job copies the one-term rows'
+`listed_studies` into `catalog.term_availability` (one row per term and
+study) rather than computing availability a second time. Postgres cannot
+query across databases here, so this is a copy made during the rebuild, not a
+view; nothing else writes `catalog.term_availability`.
+
+### Facets
+
+Each row with a `REPORTED` total carries its facets in `facets` (`jsonb`), in
+the response's class-first shape: exactly the object `TotalsSummaryResponse`
+([`schema/summary-profiles.yaml`](../summary-profiles.yaml)) returns as
+`summary`, so the middleware serves it as stored.
+[`test_public_summary_rows.py`](../tests/test_public_summary_rows.py) validates
+the [example rows](examples/public_summary_rows.json) against that profile.
+The policy decides which facets exist and where:
+
+- `facets` declares every allowed facet, each a data model slot
+  (`Demography.sex`) with values from its enum (`SexEnum`) or from bins. For
+  demography and age, the slot's name is the entry's `summarized_slot`, a
+  value of the response schema's `SummarizedSlotEnum`.
+- `public_summary.facets` names the facets computed on every row.
+- `overview.facets` names the facets on the overview row; they must be
+  within `public_summary.facets`.
+
+Facets are breakdowns of a row, not terms: they do not count toward
+`max_terms`, which limits only `cardinality(filter_terms)`. A row whose total
+is not `REPORTED` has no facets (`{}`).
+
+```json
+{"demographics": [{"id": "bdcdp:summary/sex", "summarized_slot": "sex", "count_mode": "OBFUSCATED",
+                   "count_status": "REPORTED", "participant_count": 1180,
+                   "values": [{"id": "bdcdp:summary/sex/FEMALE", "summarized_slot": "sex", "sex": "FEMALE",
+                               "count_mode": "OBFUSCATED", "count_status": "REPORTED", "participant_count": 610},
+                              {"id": "bdcdp:summary/sex/UNKNOWN", "summarized_slot": "sex", "sex": "UNKNOWN",
+                               "count_mode": "OBFUSCATED", "count_status": "BELOW_MIN_COUNT"}]}],
+ "participants": [{"id": "bdcdp:summary/age", "summarized_slot": "age_at_index", "count_mode": "OBFUSCATED",
+                   "count_status": "WITHHELD",
+                   "values": [{"id": "bdcdp:summary/age/40-50", "summarized_slot": "age_at_index",
+                               "bin_low": 40, "bin_high": 50, "bin_unit": "a", "count_mode": "OBFUSCATED",
+                               "count_status": "REPORTED", "participant_count": 300}]}]}
+```
+
+Every facet and value has a stable summary `id`, `count_mode: OBFUSCATED`, and
+a `count_status`: `REPORTED` with a `participant_count`, or `BELOW_MIN_COUNT`
+or `WITHHELD` without one. A facet's own `participant_count` counts
+participants with the slot recorded; the rest are "not recorded", and complementary suppression protects
+that part against the row's total. For a multivalued slot such as race, values
+overlap, so only recorded against not recorded is protected.
+
+`public_summary_facets_valid` checks that shape in the table: a
+`SummaryFacets` key, facet entries with values, an `id`, `OBFUSCATED` counts
+that are whole and nonnegative and agree with their `count_status`, and
+nothing only a counting response carries (`studies`, `record_count`,
+`outside_scope`). Which facets and values a row may carry depends on the
+policy and the pinned data model, so the `public_facets` release check
+verifies those, along with `min_count`, the remainder within each facet, and
+that a facet value and any row whose filter selects the same participants (a
+demographic value that is also a term) have the same value and status.
+
+### The overview
+
+The overview, the response every tier sees before adding a filter, is the
+row of `hm.public_summary` with an empty `filter_terms`; the `overview_row`
+release check requires exactly one per release. Its `listed_studies` is every
+contributing study, whatever its size (the policy's `overview.studies`), so its
+length is the exact contributing study count and its `suppressed_study_count`
+is 0 (`public_summary_overview_lists_every_study`); titles come from
+`catalog.study`. `catalog.release` records what the overview was computed
+under (`overview_policy_version`, `eligibility_fingerprint`,
+`overview_computed_at`). The middleware refuses to serve an overview whose
+policy version or eligibility fingerprint is not current;
+`release_overview_complete` rejects an active release without them.
+
+The overview's key is `ARRAY[]::text[]`, not SQL NULL, a wildcard, a fake
+CURIE or a sum of term rows. Its population is the release's population:
+participants in consent groups whose current eligibility allows discovery
+counts (`discovery_count_eligible` in `catalog.consent_group_current`),
+including participants with no term postings. It is built in the same
+pass as the filtered rows, over the same population, and takes part in the
+same difference and complementary suppression checks. It can be `WITHHELD` or
+`BELOW_MIN_COUNT`, and then carries no total and no facets. A missing row
+means unavailable, never zero.
+
+### Serving a public row
+
+Every row of `hm.public_summary`, the overview included, is served as a
+`TotalsSummaryResponse` ([`schema/summary-profiles.yaml`](../summary-profiles.yaml)).
+The middleware copies released values; it never recomputes, sums or
+suppresses them. This follows study-palette's
+`schema/public-summary-database-mapping.md`, with `facets` copied as `summary`.
+
+| Column | Response field | Rule |
+| --- | --- | --- |
+| `release` | `release` | Only an active release is served. |
+| `total_count` | `participant_count` | Copied only when `total_status` is `REPORTED`; otherwise left out. |
+| `total_status` | `count_status` | Copied as is. |
+| — | `count_mode` | `OBFUSCATED`. |
+| `listed_studies` | `studies` | One entry per study, `count_status: LISTED`, no count. |
+| `suppressed_study_count` | `suppressed_study_count` | Copied as released. |
+| `facets` | `summary` | Copied as stored. |
+| `filter_terms` | `filter` | Resolved to summary IDs; empty for the overview, which has no filter or focus. |
+| — | `min_count` | The `counting.min_count` of the policy version the table was built under. |
+
+A field with no value is left out, never written as `null`.
+[`test_public_summary_rows.py`](../tests/test_public_summary_rows.py) maps the
+[example rows](examples/public_summary_rows.json) this way and validates them
+against the profile.
+
 ### Ownership
 
 `bdc_dp_owner` owns every schema, table, view and function, and no one logs in
-as it. `deploy_migrations` (the CI/CD pipeline) acts as the owner to change
-schemas: run each `.sql` connected to its database as `deploy_migrations`,
-after `SET ROLE bdc_dp_owner`. The rebuild job owns nothing; it adds and
+as it. `deploy_migrations` (the Jenkins migration job) acts as the owner to
+change schemas: run each `.sql` connected to its database as
+`deploy_migrations`; each file starts with `SET ROLE bdc_dp_owner`. The rebuild job owns nothing; it adds and
 retires release partitions through two `SECURITY DEFINER` functions that run
 with the owner's rights, so it cannot change grants or table definitions.
 
-## Roles and managed identities
+## Roles and Entra identities
 
 Databases, roles and who may connect to each database are created once per
 server by a member of the Entra administrators group, not by the CI/CD
 pipeline: the pipeline's identity must not be able to create roles. Each login
-role is created with `pgaadauth_create_principal_with_oid` from its managed
-identity's Entra object ID. The DDL here assumes the roles exist.
+role is created with `pgaadauth_create_principal_with_oid` from its Entra
+object ID (see [How sign-in works](#how-sign-in-works)). The DDL here assumes
+the roles exist.
 
-Role names are the same in every environment. Each environment has its own
-Entra identities, named `id-bdcdp-<workload>-<env>`; the table shows dev.
+Role names are the same in every environment; each environment has its own
+Entra identities. Workloads in ARO and Jenkins sign in as **app
+registrations** with certificates, because the ARO cluster cannot federate its
+service accounts with Entra ID. Workloads in Databricks or other Azure
+services use **managed identities**, which need no stored credential. The
+table shows dev.
 
-| Postgres role | Entra identity (dev) | Hosted on | `bdc_dp_metadata` | `bdc_dp_hm_index` |
-|---|---|---|---|---|
-| `bdc_dp_owner` | None: cannot log in | — | Owns everything | Owns everything |
-| `deploy_migrations` | `id-bdcdp-deploy-dev` | CI/CD pipeline, through workload identity federation | Acts as owner | Acts as owner |
-| `rebuild_job` | `id-bdcdp-rebuild-dev` | Databricks job | Writes `catalog` | Writes `hm` (not deletes from `release_check`); runs the partition functions |
-| `api_search` | `id-bdcdp-api-search-dev` | Query API Container App | Reads `catalog`; writes the resolution cache and query ledger | No connection |
-| `api_counting` | `id-bdcdp-api-counting-dev` | Query API Container App | Reads releases, consent groups, eligibility, the stigmatizing list and entitlements; writes the query ledger | Reads `hm`; creates temporary tables for one transaction (stage 5) |
-| `api_public` | `id-bdcdp-api-public-dev` | Public summary Container App | Reads releases, terms, closure, studies, term availability, the stigmatizing list; records public queries in the query ledger, without reading it | Connects, but reads no table. Will execute only the public-summary functions (see below) |
-| `clearinghouse` | `id-bdcdp-clearinghouse-dev` | Container App or Function | Writes accounts and entitlements | No connection |
+| Postgres role | Logs in? | Entra identity (dev) | Runs in | `bdc_dp_metadata` | `bdc_dp_hm_index` |
+|---|---|---|---|---|---|
+| `bdc_dp_owner` | No | None | — | Owns everything | Owns everything |
+| `deploy_migrations` | Yes | App registration `app-bdcdp-deploy-dev` | Jenkins | Acts as owner | Acts as owner |
+| `middleware` | Yes | App registration `app-bdcdp-middleware-dev` | ARO | Nothing until it switches role | Nothing until it switches role |
+| `api_search` | No; reached by `middleware` | — | ARO, via `middleware` | Reads `catalog`; writes the resolution cache and query ledger | No connection |
+| `api_counting` | No; reached by `middleware` | — | ARO, via `middleware` | Reads releases, consent groups, eligibility, the stigmatizing list and entitlements; writes the query ledger | Reads `hm` except participant IDs; creates temporary tables for one transaction (stage 5) |
+| `api_public` | No; reached by `middleware` | — | ARO, via `middleware` | Reads releases, terms, closure, studies, term availability, the stigmatizing list; records public queries in the query ledger, without reading it | Reads the fixed public table only: released values, no participants |
+| `clearinghouse` | Yes | App registration `app-bdcdp-clearinghouse-dev` | ARO | Writes accounts and entitlements | No connection |
+| `rebuild_job` | Yes | Managed identity `id-bdcdp-rebuild-dev` | Databricks | Writes `catalog` | Writes `hm` (not deletes from `release_check`); runs the partition functions |
 
 Two identities have no Postgres role: the Unity Catalog access connector
 (`id-bdcdp-uc-connector-dev`), which reads storage only, and the server's
@@ -101,33 +238,54 @@ administrators, an Entra group (`grp-bdcdp-pg-admins-dev`) that creates the
 databases and roles. The `provisioning` and `doc_generator` roles are future
 additions; see [`future/`](future/README.md).
 
-Per-role limits, set when the roles are created:
+### How the middleware switches role
+
+The middleware has one app registration and logs in as `middleware`, which
+holds no privileges of its own (`NOINHERIT`). Each connection pool runs
+`SET ROLE` to one of `api_search`, `api_counting` or `api_public` when a
+connection opens, and sets that role's statement timeout; from then on,
+Postgres enforces that role's grants. Which pool a request uses is decided by
+the caller's tier and the cohort-builder stage, as the disclosure policy
+assigns them (each stage of each tier names its `pool`), never by the request.
+The tier comes from the RAS token or its absence. The pool is not the tier:
+for example, stage 2 runs as `api_public` for the public and authenticated
+tiers, reading the fixed public table, but as `api_counting` for the
+authorized tier, which needs entitlements and eligibility for exact scope.
+Stage 1 runs as `api_search` for every tier.
+
+This keeps the database separation between search, fixed public summaries
+and live counting with one credential instead of three. The trade-off: a SQL injection
+flaw in middleware code could switch a connection to another of the three
+roles, so every query must be parameterized. The clearinghouse keeps its own
+app registration and is never reachable from the middleware's credential; so
+will provisioning, when it is added.
+
+Role settings and connection limits apply to the login role, so the
+middleware's connection limit covers all its pools together, and per-role
+timeouts are set by the pools:
 
 | Role | `statement_timeout` | Connection limit |
 |---|---|---|
-| `api_public` | 2s | 40 |
-| `api_search` | 5s | 20 |
-| `api_counting` | 30s (stage 4 temporal queries) | 40 |
+| `api_public` (pool) | 2s, set by the pool | Shares `middleware`'s |
+| `api_search` (pool) | 5s, set by the pool | Shares `middleware`'s |
+| `api_counting` (pool) | 30s (stage 4 temporal queries), set by the pool | Shares `middleware`'s |
+| `middleware` (login) | — | 100 (the three pools together) |
 | `clearinghouse` | 10s | 5 |
 | `rebuild_job` | None; it runs off-peak | 10 |
 
 ### Public summaries
 
-Every `hm` table is participant-level and keyed by `ordinal`, so any two of
-them join into a row-level profile: `term_member`, `participant_attribute` and
-`group_range` together give each participant's study, consent group,
-demographics and concepts. `api_public` therefore gets no `SELECT` on `hm`.
-It will get `EXECUTE` only on `SECURITY DEFINER` functions that return the
-public tier of the disclosure policy already shaped: obfuscated root and facet
-totals, studies at or above `min_count` named without counts, and a
-`suppressed_study_count`. Noise is applied inside the functions, because it is
-seeded by the matching participant set, which only the database sees. The
-functions arrive with the counting query layer; `hm_index.sql` states the full
-contract.
+Every `hm` table other than `hm.public_summary` is participant-level and keyed
+by `ordinal`, so any two of them join into a row-level profile:
+`term_member`, `participant_attribute` and `group_range` together give each
+participant's study, consent group, demographics and concepts. `api_public`
+therefore gets `SELECT` on `hm.public_summary` only; see
+[The fixed public table](#the-fixed-public-table). `hm_index.sql` states the
+full contract for what that table may hold.
 
 ### Stage 5 cohorts
 
-Stage 5 (signed-in breakdowns, and counts for approved researchers) runs on
+Stage 5 (authenticated breakdowns, and exact breakdowns for authorized users) runs on
 the refined cohort, but cohorts are not stored. Each stage 5 request evaluates
 the cohort expression once into a `CREATE TEMPORARY TABLE ... ON COMMIT DROP`
 table, computes the whole response from it in the same transaction, and
@@ -138,29 +296,58 @@ this, since the bootstrap revokes it from `PUBLIC`. Session-scoped temporary
 tables are not used: connections are pooled and shared between users. Stored
 cohorts are a future addition; see [`future/COHORTS.md`](future/COHORTS.md).
 
+The overlap check on stage 5 responses (refusing a fresh count that differs
+from an earlier released set by 1 to `min_count − 1` participants) is also a
+future addition: it stores each response's cohort in `cohort.released_set`
+and runs through `SECURITY DEFINER` functions; see
+[`future/COHORTS.md`](future/COHORTS.md#the-overlap-check).
+
 ### The query ledger
 
 `access.query_ledger` records every answered query, for budgets, overlap
 checks and audit. A public query has no user, so a public row names no account
 and is identified by `client_key`, a hashed network address. Every
-signed-in or approved row names the caller's account and has no `client_key`.
+authenticated or authorized row names the caller's account and has no `client_key`.
 A `CHECK` constraint enforces this. `api_public` may insert every column except
 `ras_subject`, so it can record only public queries, and it cannot read the
 ledger.
 
-### How the mapping works
+### How sign-in works
 
-1. The identity is created in Entra ID and attached to the Azure resource that
-   runs the workload.
-2. A Postgres role is created for the identity's object ID.
-3. The grant sections of `metadata.sql` and `hm_index.sql` give that role its
+1. The Azure team creates the app registration and its certificate, or the
+   managed identity.
+2. An Entra administrator creates a Postgres role tied to the identity's
+   object ID with `pgaadauth_create_principal_with_oid`. For an app
+   registration, use its **service principal's** object ID (Enterprise
+   applications in the Entra portal), not the app registration's own.
+3. The grant sections of `metadata.sql` and `hm_index.sql` give the role its
    privileges.
-4. At run time, the workload requests a short-lived token for its identity and
-   uses it as the password.
+4. At run time, the workload uses its certificate (or its managed identity) to
+   get a short-lived Entra token, and uses the token as the password.
 
-Disabling an identity in Entra ends its database access immediately.
+Disabling the identity, or revoking its certificate, ends its database access.
 Researchers never connect: they are identified by their NIH RAS subject in
-`access.account`, and the API connects on their behalf as its own identity.
+`access.account`, and the middleware connects on their behalf.
+
+### Credentials
+
+Three credentials exist, one certificate per app registration; managed
+identities need none.
+
+| Certificate | Stored in | Readable by |
+|---|---|---|
+| `app-bdcdp-middleware-dev` | OpenShift Secret `bdc-data-portal-middleware-cert` | The middleware pod only |
+| `app-bdcdp-clearinghouse-dev` | Its own OpenShift Secret | The clearinghouse pod only |
+| `app-bdcdp-deploy-dev` | Jenkins credential store | The migration job only |
+
+Key Vault holds the master copy of each certificate. Whoever owns rotation
+renews certificates before they expire, updates the Secrets, and is alerted
+well ahead of expiry; an expired certificate stops that workload from
+connecting. Reading a Secret is equivalent to holding that role's database
+access, so access to Secrets in the namespace should be limited to the people
+who deploy and rotate. Sign-ins by these service principals should be
+monitored. Provisioning will add a fourth certificate; see
+[`future/`](future/README.md#roles).
 
 ## Changing the schema
 
@@ -259,3 +446,30 @@ BDC-HM's `category`, which do not stop generation.
 
 CI (`.github/workflows/db-schema-validation.yaml`) runs both on every pull
 request and on pushes to `dev` and `main`.
+
+### Migrations
+
+`hm_index.sql` and `metadata.sql` are complete: a new instance is built from
+them alone, with no migrations. [`migrations/`](migrations/) records how
+databases created from earlier DDL were upgraded, in order, and is kept as
+history:
+
+| Script | Database | Change |
+| --- | --- | --- |
+| [`001_public_summary_overview.sql`](migrations/001_public_summary_overview.sql) | `bdc_dp_hm_index` | The overview row and `facets` on `hm.public_summary`, integrity checks on its keys, study lists and counts, and the `public_facets` and `overview_row` release checks |
+| [`002_release_overview.sql`](migrations/002_release_overview.sql) | `bdc_dp_metadata` | What the overview was computed under, on `catalog.release`, and `discovery_count_eligible` on eligibility decisions and `catalog.consent_group_current` |
+
+
+### Summary record-boundary hardening (migration 003)
+
+Summary response profiles reject inherited participant/record reference slots, even for exact-count
+responses. The fixed public table rejects the same slots in facet entries and values. This does
+not replace publisher validation of allowed concepts, bins, populations, or disclosure rules.
+Apply `migrations/003_summary_record_boundaries.sql` after 001 and 002 when upgrading an existing
+deployment. It rechecks stored public facets and aborts if a row contains a forbidden reference;
+rebuild the affected publication rather than bypassing the check. New deployments use the master DDL.
+
+Counting SELECT grants target named parent tables. Do not restore blanket SELECT defaults for
+`api_counting`: partitions would receive their own table grants, bypassing the parent column
+restriction on `participant_id`. Migration 003 removes old grants from participant-ordinal
+partitions; the public-summary SQL regression checks the restriction on a new partition.

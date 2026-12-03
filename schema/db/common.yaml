@@ -82,15 +82,6 @@ enums:
       active: {}
       retired: {}
 
-  TierEnum:
-    permissible_values:
-      public:
-        description: No sign-in.
-      signed_in:
-        description: Signed in through NIH RAS.
-      approved:
-        description: Signed in through NIH RAS with dbGaP visas.
-
 types:
   uuid:
     typeof: string

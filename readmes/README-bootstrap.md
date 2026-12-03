@@ -1,12 +1,12 @@
 # Bootstrapping a PostgreSQL server
 
-`bootstrap.sql` prepares a new PostgreSQL server for the two schema scripts,
+[`bootstrap.sql`](../src/main/resources/db/bootstrap.sql) prepares a new PostgreSQL server for the two schema scripts,
 `metadata.sql` and `hm_index.sql`. An administrator runs it once per server.
 It creates the roles, the two databases and the database-level grants. After it
 has run, the schema scripts run without errors as `deploy_migrations`, and
 everything they create is owned by `bdc_dp_owner`.
 
-The split between the two steps follows [README.md](README.md#roles-and-managed-identities):
+The split between the two steps follows [schema/db/README.md](../schema/db/README.md#roles-and-entra-identities):
 creating roles and databases needs administrator rights, which the CI/CD
 pipeline's identity must not have. So this script is run by hand, and the
 pipeline runs only the schema scripts.
@@ -25,7 +25,7 @@ command, which needs no `psql` (see [The jar's `bootstrap` command](#the-jars-bo
 
 ```bash
 # 1. As an administrator (a superuser such as postgres)
-psql -v ON_ERROR_STOP=1 -h HOST -U postgres -d postgres -f schema/db/bootstrap.sql
+psql -v ON_ERROR_STOP=1 -h HOST -U postgres -d postgres -f src/main/resources/db/bootstrap.sql
 
 # 2. Give the deployment role a password (and any app role that will log in)
 psql -h HOST -U postgres -d postgres -c '\password deploy_migrations'
@@ -44,13 +44,13 @@ java -jar target/app.jar setup-db --db.host=HOST            # both
 java -jar target/app.jar setup-db --db.host=HOST metadata   # or just one
 ```
 
-See [readmes/README-SETUP-DB.md](../../readmes/README-SETUP-DB.md).
+See [README-SETUP-DB.md](README-SETUP-DB.md).
 
 ## The jar's `bootstrap` command
 
-The service jar bundles copies of `bootstrap.sql` and `bootstrap-clean.sql`
-(`src/main/resources/db/`, kept identical to `schema/db/` by a unit test) and
-runs them over JDBC. Use it where `psql` isn't installed, for example in the
+`bootstrap.sql` and `bootstrap-clean.sql` live in `src/main/resources/db/`, so the
+service jar bundles them, and its `bootstrap` command runs them over JDBC. They're the
+only copies: they're no longer in `schema/db/`. Use it where `psql` isn't installed, for example in the
 service's container image.
 
 ```bash
@@ -107,16 +107,19 @@ administrator is a member of the server's Entra administrators group
    export PGPASSWORD="$(az account get-access-token --resource-type oss-rdbms --query accessToken -o tsv)"
    ```
 
-2. Connected to `postgres`, create each login role from its managed identity's
-   object ID. Use `deploy_migrations`, `rebuild_job`, `api_search`,
-   `api_counting`, `api_public` and `clearinghouse`, with the identities listed
-   in [README.md](README.md#roles-and-managed-identities):
+2. Connected to `postgres`, create each login role from its Entra identity's
+   object ID: `deploy_migrations`, `middleware`, `clearinghouse` and
+   `rebuild_job`, with the identities listed in
+   [schema/db/README.md](../schema/db/README.md#roles-and-entra-identities). For an app registration,
+   use its **service principal's** object ID (Enterprise applications in the
+   Entra portal), not the app registration's own:
 
    ```sql
    SELECT * FROM pgaadauth_create_principal_with_oid('rebuild_job', '<object id>', 'service', false, false);
    ```
 
-   Don't create `bdc_dp_owner`. It isn't an identity, and the script creates it.
+   Don't create `bdc_dp_owner`, `api_search`, `api_counting` or `api_public`.
+   They aren't identities: nobody logs in as them, and the script creates them.
 
 3. Run `bootstrap.sql` as in the plain quick start, or with the jar's
    `bootstrap` command; `PGPASSWORD` from step 1 works for both. It keeps the Entra roles as
@@ -164,23 +167,48 @@ naming convention, not a requirement. No extensions are needed.
 ### Roles
 
 It creates any of these that don't exist yet. Existing roles, including Entra
-principals, are kept. Each time it runs, it sets the connection limit and
-`statement_timeout` again.
+principals, are kept. Each time it runs, it sets the attributes, connection
+limits, `statement_timeout`s and memberships below again.
 
 | Role | Created as | Connection limit | `statement_timeout` | Connects to |
 |---|---|---|---|---|
 | `bdc_dp_owner` | `NOLOGIN` (also enforced on existing roles) | — | — | Owns both databases |
 | `deploy_migrations` | `LOGIN`, member of `bdc_dp_owner` | — | — | Both |
 | `rebuild_job` | `LOGIN` | 10 | none (runs off-peak) | Both |
-| `api_search` | `LOGIN` | 20 | 5s | `bdc_dp_metadata` only |
-| `api_counting` | `LOGIN` | 40 | 30s | Both |
-| `api_public` | `LOGIN` | 40 | 2s | Both (reads nothing in `hm`) |
+| `middleware` | `LOGIN`, `NOINHERIT`; may `SET ROLE` to the three `api_*` roles | 100 (all three pools together) | — (each pool sets its own) | Both, but reads nothing until it switches role |
+| `api_search` | `NOLOGIN` (also enforced on existing roles) | none | 5s, recorded only | `bdc_dp_metadata` only |
+| `api_counting` | `NOLOGIN` (also enforced) | none | 30s, recorded only | Both |
+| `api_public` | `NOLOGIN` (also enforced) | none | 2s, recorded only | Both (reads only `hm.public_summary` in `hm`) |
 | `clearinghouse` | `LOGIN` | 5 | 10s | `bdc_dp_metadata` only |
+
+#### How the middleware switches role
+
+The middleware logs in as `middleware`, and each of its connection pools runs
+`SET ROLE api_search`, `api_counting` or `api_public` when a connection opens.
+From then on the session has exactly that role's grants.
+
+- **Memberships:** `GRANT api_x TO middleware WITH INHERIT FALSE, SET TRUE` for
+  each of the three. `SET` allows the switch; no `INHERIT` means `middleware`
+  can't use their privileges without switching. Together with the role's
+  `NOINHERIT` attribute, `middleware` on its own can read nothing.
+- **`CONNECT`:** PostgreSQL checks `CONNECT` against the login role when the
+  session starts, and `middleware` doesn't inherit it from the `api_*` roles,
+  so it's granted `CONNECT` on both databases directly. The `api_*` roles keep
+  their `CONNECT` grants as a record of where each belongs; `api_search` still
+  never gets it on `bdc_dp_hm_index`.
+- **Timeouts:** PostgreSQL applies a role's settings only at login, never on
+  `SET ROLE`. The `statement_timeout` on each `api_*` role documents its pool's
+  limit, but the pool must run `SET statement_timeout` itself after `SET ROLE`.
+- **Connection limits** count sessions of the login role, so `middleware`'s
+  100 covers all three pools; the `api_*` roles have none.
+- **Upgrading:** on a server bootstrapped before this change, the script turns
+  the `api_*` roles into `NOLOGIN` roles, removes their connection limits and
+  adds `middleware`. Anything that still logs in as an `api_*` role stops working.
 
 Login roles are created **without a password**. Until you set one with
 `\password ROLE`, they can't log in with password authentication. Limits come
-from [README.md](README.md#roles-and-managed-identities). The `provisioning`
-and `doc_generator` roles are future additions (see [`future/`](future/README.md))
+from [schema/db/README.md](../schema/db/README.md#roles-and-entra-identities). The `provisioning`
+and `doc_generator` roles are future additions (see [`schema/db/future/`](../schema/db/future/README.md))
 and aren't created.
 
 If the administrator isn't a superuser, the script also runs
@@ -215,6 +243,9 @@ run `SET ROLE bdc_dp_owner`. `session_user` is `deploy_migrations` and
 all create objects owned by `bdc_dp_owner` without running `SET ROLE`
 themselves (`setup-db` doesn't). The setting applies only in these two
 databases. In any other database, `deploy_migrations` acts as itself.
+`metadata.sql` and `hm_index.sql` now also start with `SET ROLE bdc_dp_owner`,
+so they work for any role allowed to switch to the owner, and fail with
+`permission denied to set role "bdc_dp_owner"` for one that isn't.
 
 ### Schema `public`
 
@@ -234,7 +265,7 @@ also be pasted as is into pgAdmin's PSQL Tool.
 
 The schema scripts are **not** safe to re-run: a second run fails at
 `CREATE SCHEMA` and changes nothing (see
-[readmes/README-SETUP-DB.md](../../readmes/README-SETUP-DB.md)).
+[README-SETUP-DB.md](README-SETUP-DB.md)).
 
 ## Checking the result
 
@@ -242,11 +273,16 @@ As the administrator:
 
 ```sql
 -- Roles, limits and timeouts
-SELECT rolname, rolcanlogin, rolconnlimit, rolconfig
+SELECT rolname, rolcanlogin, rolinherit, rolconnlimit, rolconfig
 FROM pg_roles
-WHERE rolname IN ('bdc_dp_owner', 'deploy_migrations', 'rebuild_job', 'api_search',
-                  'api_counting', 'api_public', 'clearinghouse')
+WHERE rolname IN ('bdc_dp_owner', 'deploy_migrations', 'rebuild_job', 'middleware',
+                  'api_search', 'api_counting', 'api_public', 'clearinghouse')
 ORDER BY 1;
+
+-- middleware's memberships: SET true, INHERIT false for each api_* role
+SELECT r.rolname, m.inherit_option, m.set_option
+FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid
+WHERE m.member = 'middleware'::regrole;
 
 -- Database owners and privileges
 SELECT datname, pg_get_userbyid(datdba) AS owner, datacl
@@ -279,8 +315,8 @@ WHERE n.nspname IN ('hm', 'catalog', 'access');
 `bootstrap.sql` after it to create everything again:
 
 ```bash
-psql -v ON_ERROR_STOP=1 -h HOST -U ADMIN -d postgres -f schema/db/bootstrap-clean.sql
-psql -v ON_ERROR_STOP=1 -h HOST -U ADMIN -d postgres -f schema/db/bootstrap.sql
+psql -v ON_ERROR_STOP=1 -h HOST -U ADMIN -d postgres -f src/main/resources/db/bootstrap-clean.sql
+psql -v ON_ERROR_STOP=1 -h HOST -U ADMIN -d postgres -f src/main/resources/db/bootstrap.sql
 ```
 
 In pgAdmin's PSQL Tool, paste `bootstrap-clean.sql` and then `bootstrap.sql`.
@@ -291,7 +327,8 @@ It:
 2. Drops `bdc_dp_metadata` and `bdc_dp_hm_index` with all their schemas and
    data, using `DROP DATABASE ... WITH (FORCE)`, which first ends every session
    connected to them.
-3. Drops the six login roles and `bdc_dp_owner`. Dropping the databases already
+3. Drops `deploy_migrations`, `rebuild_job`, `middleware`, `clearinghouse`,
+   the three `api_*` roles and `bdc_dp_owner`. Dropping the databases already
    removed the grants on them and the `deploy_migrations` per-database settings.
 
 Every step skips what doesn't exist, so it is safe to re-run, and it works on a
@@ -299,7 +336,7 @@ server where `bootstrap.sql` never ran or stopped partway through.
 
 Dropping a login role loses its password. On Azure it also loses the Entra
 mapping: `bootstrap.sql` recreates it as an ordinary role that can't sign in
-with Entra. To keep the login roles, run it with `-v drop_login_roles=false`,
+with Entra. To keep the login roles (the flag also keeps the `api_*` roles), run it with `-v drop_login_roles=false`,
 or enter `\set drop_login_roles false` in the PSQL Tool before pasting. Only
 `bdc_dp_owner` and the databases are then dropped, and the login roles get
 their memberships and grants back when `bootstrap.sql` runs.
@@ -322,7 +359,7 @@ of those databases (or switch to a superuser), then run the clean script again.
 |---|---|
 | `invalid command \gexec` | The script wasn't run with psql. Use `psql -f`, or the jar's `bootstrap` command. |
 | `unsupported psql command \...` (from the jar) | A script uses a psql command the `bootstrap` command doesn't run. Run that script with psql, or add the command to `PsqlScript`. |
-| `syntax error at or near "\"` at `\set ON_ERROR_STOP on` (`SQL state: 42601`) | The script was run in pgAdmin's Query Tool or another GUI, which sends psql's backslash commands to the server. Use `psql -f`, or in pgAdmin open **PSQL Tool** on the `postgres` database and run `\i /path/to/schema/db/bootstrap.sql`. |
+| `syntax error at or near "\"` at `\set ON_ERROR_STOP on` (`SQL state: 42601`) | The script was run in pgAdmin's Query Tool or another GUI, which sends psql's backslash commands to the server. Use `psql -f`, or in pgAdmin open **PSQL Tool** on the `postgres` database and run `\i /path/to/src/main/resources/db/bootstrap.sql`. |
 | `permission denied to create role` | The administrator lacks `CREATEROLE`. |
 | `permission denied to create database` | The administrator lacks `CREATEDB`. |
 | `PostgreSQL 16 or later is required` | The server is older than 16, which isn't supported. |

@@ -35,13 +35,18 @@ import tools.jackson.dataformat.yaml.YAMLMapper;
 
 /**
  * Loads the JSON objects in a file into a PostgreSQL table, one row per object, as
- * {@code (type text, id text, data jsonb, file_path text)} with primary key
- * {@code (type, id, file_path)}. {@code file_path} is the file's absolute path
- * ({@link #filePathOf}), so the same object loaded from two files gives two rows.
+ * {@code (study text, type text, id text, data jsonb, file_path text)} with primary key
+ * {@code (study, type, id)}. {@code study} is the name of the directory the file is in
+ * ({@link #studyOf}), and {@code file_path} is the file's absolute path
+ * ({@link #filePathOf}). So an object is stored once per study: the same object in a
+ * second file of the same study is a duplicate and is skipped, and in another study's
+ * directory it's another row.
  *
  * <p>The table, its columns and its primary key are created if missing. A table whose
- * primary key is different (such as the earlier {@code (type, id)}) gets the new one;
- * that fails, changing nothing, if it has rows without a {@code file_path}. The file's
+ * primary key is different (such as the earlier {@code (type, id, file_path)}) gets the
+ * new one. Rows from before {@code study} get it from their {@code file_path}'s
+ * directory. That fails, changing nothing, if rows have no {@code file_path}, or if two
+ * rows would have the same {@code (study, type, id)}. The file's
  * format is detected from its extension, or from its content when the extension is
  * unknown: multi-document YAML, or JSON (a single value, an array, or a sequence of
  * values such as NDJSON/JSONL). Either can be gzip-compressed. Top-level arrays are
@@ -49,14 +54,14 @@ import tools.jackson.dataformat.yaml.YAMLMapper;
  *
  * <p>Rows are inserted in batches, committing after each one. When a batch fails
  * because of its data (SQLSTATE class 22, 23 or 54, including a duplicate
- * {@code (type, id, file_path)}), it's rolled back and split in halves until each failing row
+ * {@code (study, type, id)}), it's rolled back and split in halves until each failing row
  * is isolated; those rows are logged and skipped and the rest are inserted. Objects
  * without a usable top-level {@code id} are logged and skipped without being sent.
  * Any other database error (connection, permissions, ...) ends the load: the batches
  * committed before it stay committed.
  *
- * <p>Subclasses can change how a file's type is derived ({@link #typeOf}), what's
- * stored as its path ({@link #filePathOf}), which files are picked from directories
+ * <p>Subclasses can change how a file's type is derived ({@link #typeOf}), its study
+ * ({@link #studyOf}), what's stored as its path ({@link #filePathOf}), which files are picked from directories
  * ({@link #supports}), how its format is detected ({@link #formatOf}), how objects are
  * read ({@link #read}) and how an object's id is extracted ({@link #idOf}).
  */
@@ -74,7 +79,7 @@ public class JsonObjectLoader {
     public enum Format { YAML, JSON }
 
     /** The primary key columns, in order. */
-    public static final List<String> PRIMARY_KEY = List.of("type", "id", "file_path");
+    public static final List<String> PRIMARY_KEY = List.of("study", "type", "id");
 
     /** What one {@link #load} did. {@code read} counts every non-null object read from the file. */
     public record LoadResult(Path file, String type, long read, long inserted, long skipped) {}
@@ -117,7 +122,11 @@ public class JsonObjectLoader {
         if (type == null || type.isBlank()) {
             throw new IllegalArgumentException("No type for " + file);
         }
-        log.info("Loading {} as type {} into {}.{}", file, type, schema, table);
+        String study = studyOf(file);
+        if (study == null || study.isBlank()) {
+            throw new IllegalArgumentException("No study for " + file);
+        }
+        log.info("Loading {} as study {}, type {} into {}.{}", file, study, type, schema, table);
         Connection opened;
         try {
             opened = dataSource.getConnection();
@@ -129,7 +138,7 @@ public class JsonObjectLoader {
             try {
                 connection.setAutoCommit(false);
                 ensureTable(connection);
-                LoadResult result = new Load(connection, file, type).run();
+                LoadResult result = new Load(connection, file, study, type).run();
                 log.info("Loaded {}: read {}, inserted {}, skipped {}",
                         file, result.read(), result.inserted(), result.skipped());
                 return result;
@@ -155,6 +164,20 @@ public class JsonObjectLoader {
                     "File name has no type between '-' and '--': " + name);
         }
         return name.substring(start, end);
+    }
+
+    /**
+     * The study of the objects in {@code file}. This one returns the name of the directory
+     * the file is in, from its absolute, normalized path:
+     * {@code data/study_one/SYNTH1-Participant--data.yaml} gives {@code study_one}.
+     */
+    protected String studyOf(Path file) {
+        Path directory = file.toAbsolutePath().normalize().getParent();
+        Path name = directory == null ? null : directory.getFileName();
+        if (name == null) {
+            throw new IllegalArgumentException("File isn't in a study directory: " + file);
+        }
+        return name.toString();
     }
 
     /**
@@ -276,6 +299,7 @@ public class JsonObjectLoader {
 
     private static Map<String, String> columns() {
         Map<String, String> columns = new LinkedHashMap<>();
+        columns.put("study", "text");
         columns.put("type", "text");
         columns.put("id", "text");
         columns.put("data", "jsonb");
@@ -350,23 +374,40 @@ public class JsonObjectLoader {
 
     private record PrimaryKey(String name, List<String> columns) {}
 
-    /** Gives the table the primary key {@link #PRIMARY_KEY}, replacing {@code current} if it has one. */
+    /**
+     * Gives the table the primary key {@link #PRIMARY_KEY}, replacing {@code current} if it
+     * has one. Rows without a study first get the name of their {@code file_path}'s
+     * directory, as {@link #studyOf} gives it.
+     */
     private void replacePrimaryKey(Connection connection, String qualified, PrimaryKey current) throws SQLException {
+        String key = "(" + String.join(", ", PRIMARY_KEY) + ")";
         try (Statement st = connection.createStatement()) {
             if (current.name() != null) {
                 st.execute("ALTER TABLE " + qualified + " DROP CONSTRAINT " + quote(current.name()));
             }
-            st.execute("ALTER TABLE " + qualified + " ALTER COLUMN type SET NOT NULL,"
+            int filled = st.executeUpdate("UPDATE " + qualified
+                    + " SET study = substring(file_path FROM '([^/\\\\]+)[/\\\\][^/\\\\]*$')"
+                    + " WHERE study IS NULL");
+            if (filled > 0) {
+                log.info("Set study on {} rows of {}.{} from their file_path's directory", filled, schema, table);
+            }
+            st.execute("ALTER TABLE " + qualified + " ALTER COLUMN study SET NOT NULL, ALTER COLUMN type SET NOT NULL,"
                     + " ALTER COLUMN id SET NOT NULL, ALTER COLUMN file_path SET NOT NULL");
-            st.execute("ALTER TABLE " + qualified + " ADD PRIMARY KEY (type, id, file_path)");
+            st.execute("ALTER TABLE " + qualified + " ADD PRIMARY KEY " + key);
         } catch (SQLException e) {
             connection.rollback();
             if ("23502".equals(e.getSQLState())) { // not_null_violation
                 throw new SQLException("Table " + schema + "." + table + " has rows without type, id or file_path"
-                        + " (file_path is new: rows loaded before it have none), so its primary key can't become ("
-                        + String.join(", ", PRIMARY_KEY) + "). Set file_path on them, or delete them"
-                        + " (e.g. TRUNCATE " + schema + "." + table + ") and load again. Nothing was changed.",
+                        + " (study comes from file_path, and rows loaded before file_path existed have none),"
+                        + " so its primary key can't become " + key + ". Set file_path or study on them, or delete"
+                        + " them (e.g. TRUNCATE " + schema + "." + table + ") and load again. Nothing was changed.",
                         e.getSQLState(), e);
+            }
+            if ("23505".equals(e.getSQLState())) { // unique_violation
+                throw new SQLException("Table " + schema + "." + table + " has the same object in more than one"
+                        + " file of a study, so its primary key can't become " + key + ". Delete the extra rows,"
+                        + " or delete them all (e.g. TRUNCATE " + schema + "." + table + ") and load again."
+                        + " Nothing was changed.", e.getSQLState(), e);
             }
             throw e;
         }
@@ -400,6 +441,7 @@ public class JsonObjectLoader {
     private final class Load {
         private final Connection connection;
         private final Path file;
+        private final String study;
         private final String type;
         private final String filePath;
         private final String insertSql;
@@ -409,13 +451,14 @@ public class JsonObjectLoader {
         private long inserted;
         private long skipped;
 
-        Load(Connection connection, Path file, String type) {
+        Load(Connection connection, Path file, String study, String type) {
             this.connection = connection;
             this.file = file;
+            this.study = study;
             this.type = type;
             this.filePath = filePathOf(file);
             this.insertSql = "INSERT INTO " + quote(schema) + "." + quote(table)
-                    + " (type, id, file_path, data) VALUES (?, ?, ?, ?::jsonb)";
+                    + " (study, type, id, file_path, data) VALUES (?, ?, ?, ?, ?::jsonb)";
         }
 
         LoadResult run() throws IOException, SQLException {
@@ -457,10 +500,11 @@ public class JsonObjectLoader {
         private void insert(List<Row> rows) throws SQLException {
             try (PreparedStatement ps = connection.prepareStatement(insertSql)) {
                 for (Row row : rows) {
-                    ps.setString(1, type);
-                    ps.setString(2, row.id());
-                    ps.setString(3, filePath);
-                    ps.setString(4, jsonMapper.writeValueAsString(row.node()));
+                    ps.setString(1, study);
+                    ps.setString(2, type);
+                    ps.setString(3, row.id());
+                    ps.setString(4, filePath);
+                    ps.setString(5, jsonMapper.writeValueAsString(row.node()));
                     ps.addBatch();
                 }
                 ps.executeBatch();
@@ -490,8 +534,8 @@ public class JsonObjectLoader {
 
         private void skip(Row row, String reason) {
             skipped++;
-            log.warn("Skipped object #{} in {} (type {}, id {}): {}: {}",
-                    row.position(), file, type, row.id(), reason, jsonMapper.writeValueAsString(row.node()));
+            log.warn("Skipped object #{} in {} (study {}, type {}, id {}): {}: {}",
+                    row.position(), file, study, type, row.id(), reason, jsonMapper.writeValueAsString(row.node()));
         }
     }
 

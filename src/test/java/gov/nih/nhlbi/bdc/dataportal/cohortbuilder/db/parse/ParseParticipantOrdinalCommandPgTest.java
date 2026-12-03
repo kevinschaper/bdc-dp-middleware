@@ -94,7 +94,7 @@ class ParseParticipantOrdinalCommandPgTest {
                 "1 p0 Study A phs000001.c1", "2 p2 Study A phs000001.c1", "3 p1 Study A phs000001.c2",
                 "4 p3 Study B phs000002.c1");
         assertThat(count("SELECT count(*) FROM pg_class WHERE relnamespace = 'hm'::regnamespace "
-                + "AND relispartition AND relname LIKE '%_r2026_10'")).as("all 7 partitions").isEqualTo(7);
+                + "AND relispartition AND relname LIKE '%_r2026_10'")).as("all 8 partitions, public_summary's included").isEqualTo(8);
         assertThat(hm.queryForObject("SELECT tableoid::regclass::text FROM hm.participant_ordinal LIMIT 1",
                 String.class)).isEqualTo("hm.participant_ordinal_r2026_10");
     }

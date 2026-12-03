@@ -42,6 +42,21 @@ class JsonObjectLoaderReadTest {
     }
 
     @Test
+    void studyIsTheFilesDirectoryName() {
+        assertThat(loader.studyOf(Path.of("/data/study_one/SYNTH1-Participant--data.yaml"))).isEqualTo("study_one");
+        assertThat(loader.studyOf(Path.of("/data/study_one/sub/../SYNTH1-Participant--data.yaml")))
+                .isEqualTo("study_one");
+        assertThat(loader.studyOf(dir.resolve("S-Thing--data.json"))).isEqualTo(dir.getFileName().toString());
+    }
+
+    @Test
+    void studyIsRequired() {
+        assertThatThrownBy(() -> loader.studyOf(Path.of("/S-Thing--data.json")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("isn't in a study directory");
+    }
+
+    @Test
     void readsMultiDocumentYaml() throws Exception {
         Path file = write("S-T--data.yaml", "id: a\nn: 1\n---\nid: b\nn: 2\n---\n");
         assertThat(ids(file)).containsExactly("a", "b");

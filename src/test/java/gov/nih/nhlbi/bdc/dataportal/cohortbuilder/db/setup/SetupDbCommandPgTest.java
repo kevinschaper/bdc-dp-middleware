@@ -74,8 +74,10 @@ class SetupDbCommandPgTest {
         assertThat(tables(metadata, "catalog")).isEqualTo(10);
         assertThat(tables(metadata, "access")).isEqualTo(3);
         assertThat(schemaExists(metadata, "hm")).isFalse();
-        assertThat(tables(hm, "hm")).isEqualTo(8);
-        assertThat(count(hm, "SELECT count(*) FROM pg_proc WHERE pronamespace = 'hm'::regnamespace")).isEqualTo(3);
+        // 8 participant-level tables and release_check, plus public_summary
+        assertThat(tables(hm, "hm")).isEqualTo(9);
+        // release_suffix, create_release_partitions, retire_release_partitions and the three valid_public_*
+        assertThat(count(hm, "SELECT count(*) FROM pg_proc WHERE pronamespace = 'hm'::regnamespace")).isEqualTo(6);
         assertThat(schemaExists(hm, "catalog")).isFalse();
     }
 
@@ -93,7 +95,7 @@ class SetupDbCommandPgTest {
     @Test
     void runsOnlyTheScriptsNamed() {
         assertThat(setup("hm")).isEqualTo(CliCommand.EXIT_OK);
-        assertThat(tables(hm, "hm")).isEqualTo(8);
+        assertThat(tables(hm, "hm")).isEqualTo(9);
         assertThat(schemaExists(metadata, "catalog")).isFalse();
 
         assertThat(setup("metadata")).isEqualTo(CliCommand.EXIT_OK);
@@ -106,8 +108,10 @@ class SetupDbCommandPgTest {
 
         hm.execute("SELECT hm.create_release_partitions('2026.10')");
 
+        // a primary key per partition (8, public_summary's included), participant_ordinal's unique
+        // key, and the race, closure-descendant and 3 event indexes
         assertThat(count(hm, "SELECT count(*) FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid "
-                + "WHERE c.relnamespace = 'hm'::regnamespace AND c.relispartition")).isEqualTo(13);
+                + "WHERE c.relnamespace = 'hm'::regnamespace AND c.relispartition")).isEqualTo(14);
         hm.execute("INSERT INTO hm.participant_ordinal VALUES ('2026.10', 1, 'p1', 's', 'c')");
         assertThatThrownBy(() -> hm.execute(
                 "INSERT INTO hm.participant_ordinal VALUES ('2026.10', 2, 'p1', 's', 'c')"))

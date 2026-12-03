@@ -27,7 +27,7 @@ import org.springframework.boot.ApplicationArguments;
  * bdc_dp_hm_index ({@link #SCRIPTS}), both by default, or the ones named. See {@link #USAGE}.
  *
  * <p>It does nothing else: the roles and both databases come from the {@code bootstrap}
- * command (schema/db/bootstrap.sql), and a missing database is an error. It connects as
+ * command (src/main/resources/db/bootstrap.sql), and a missing database is an error. It connects as
  * {@value #DEFAULT_USER} by default, which bootstrap.sql turns into bdc_dp_owner in both
  * databases, so bdc_dp_owner owns what the scripts create. The password, host and port
  * are the shared connection options ({@link PostgresConnectionOptions}).
