@@ -98,7 +98,7 @@ view; nothing else writes `catalog.term_availability`.
 
 Each row with a `REPORTED` total carries its facets in `facets` (`jsonb`), in
 the response's class-first shape: exactly the object `TotalsSummaryResponse`
-([`schema/summary-profiles.yaml`](../summary-profiles.yaml)) returns as
+([`schema/app/summary-profiles.yaml`](../app/summary-profiles.yaml)) returns as
 `summary`, so the middleware serves it as stored.
 [`test_public_summary_rows.py`](../tests/test_public_summary_rows.py) validates
 the [example rows](examples/public_summary_rows.json) against that profile.
@@ -178,7 +178,7 @@ Not yet built in this repository: the rebuild job's `public_facets` and
 ### Serving a public row
 
 Every row of `hm.public_summary`, the overview included, is served as a
-`TotalsSummaryResponse` ([`schema/summary-profiles.yaml`](../summary-profiles.yaml)).
+`TotalsSummaryResponse` ([`schema/app/summary-profiles.yaml`](../app/summary-profiles.yaml)).
 The middleware copies released values; it never recomputes, sums or
 suppresses them. This follows study-palette's
 `schema/public-summary-database-mapping.md`, with `facets` copied as `summary`.
@@ -424,7 +424,7 @@ condition was reported.
 `schema/tests/check_schema.py` compares each model with its DDL (columns,
 partitioning, keys, nullability, types, enum and pattern checks) and checks
 that every `bdchm:` mapping names a class or slot in the pinned BDC-HM
-(`synthetic/bdchm.yaml`). Every table and view in the DDL needs a model class
+(`schema/bdchm/bdchm.yaml`). Every table and view in the DDL needs a model class
 naming it in a `table` or `view` annotation. The future additions are checked
 too, so they keep matching the deployed models until they are applied. Run it after changing a model or
 its DDL:

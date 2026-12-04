@@ -13,7 +13,7 @@ The contract was proposed and reviewed in [study-palette PR #72](https://github.
 | Location                                                                                                                       | Purpose                                             |
 |--------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------|
 | [Study Palette contract](https://github.com/tis-lab/study-palette/blob/main/schema/proposals/portal-varlib/portal-varlib.yaml) | Shared reviewed contract and portal extensions      |
-| [Middleware contract](https://github.com/tis-lab/bdc-dp-middleware/blob/dev/schema/portal-varlib/portal-varlib.yaml)           | Local copy used by the middleware catalog validator |
+| [Middleware contract](https://github.com/tis-lab/bdc-dp-middleware/blob/dev/schema/app/portal-varlib/portal-varlib.yaml) | Local copy used by the middleware catalog validator |
 
 ## External schema sources
 
@@ -45,7 +45,7 @@ This supplies clinical microschema definitions used by the upstream model.
 
 Source file: [study-palette/schema/terms.yaml](https://github.com/tis-lab/study-palette/blob/main/schema/terms.yaml).
 
-Middleware copy: [schema/terms.yaml](https://github.com/tis-lab/bdc-dp-middleware/blob/dev/schema/terms.yaml).
+Middleware copy: [schema/bdchm/ext/terms.yaml](https://github.com/tis-lab/bdc-dp-middleware/blob/dev/schema/bdchm/ext/terms.yaml).
 
 The portal catalog's `concepts` collection uses the existing `Term` class. It supplies `curie`, `label`, `vocabulary`, and `parents`. The catalog validator requires concept identities for reference resolution; hierarchy is optional and is not inferred when missing.
 

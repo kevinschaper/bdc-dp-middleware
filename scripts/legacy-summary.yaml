@@ -1,4 +1,4 @@
-# Frozen copy of schema/summary.yaml before the disclosure fields moved to schema/summary-profiles.yaml
+# Frozen copy of schema/bdchm/ext/summary.yaml before the disclosure fields moved to schema/app/summary-profiles.yaml
 # (study-palette 193-merge-disclosure-policy). The existing Elasticsearch and Postgres search paths
 # still emit min_count and suppressed_study_count, so their responses are validated against this
 # copy until they are replaced by responses validated against a profile. Do not extend it.
@@ -20,8 +20,8 @@ default_prefix: palette
 default_range: string
 imports:
 - linkml:types
-- ../synthetic/bdchm
-- ../schema/terms
+- ../schema/bdchm/bdchm
+- ../schema/bdchm/ext/terms
 classes:
   Summary:
     mixin: true

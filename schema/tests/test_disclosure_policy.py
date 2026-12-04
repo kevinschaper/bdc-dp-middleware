@@ -1,9 +1,9 @@
-"""Validate policy/disclosure-policy.yaml against schema/policy.yaml, and check what LinkML rules cannot.
+"""Validate policy/disclosure-policy.yaml against schema/app/policy.yaml, and check what LinkML rules cannot.
 
   pip install -r schema/tests/requirements.txt
   pytest schema/tests/test_disclosure_policy.py
 
-Constraints that span objects, listed in schema/policy.yaml's description, are checked by
+Constraints that span objects, listed in schema/app/policy.yaml's description, are checked by
 cross_object_problems() and data_model_problems().
 """
 import copy
@@ -16,12 +16,12 @@ import yaml
 from linkml.validator import validate
 
 ROOT = Path(__file__).resolve().parents[2]
-SCHEMA = ROOT / "schema" / "policy.yaml"
+SCHEMA = ROOT / "schema" / "app" / "policy.yaml"
 POLICY = ROOT / "policy" / "disclosure-policy.yaml"
-BDCHM = ROOT / "synthetic" / "bdchm.yaml"          # the data model facets report
+BDCHM = ROOT / "schema" / "bdchm" / "bdchm.yaml" # the data model facets report
 HM_INDEX = ROOT / "schema" / "db" / "hm_index.yaml"  # the database model facets may be computed from
-SUMMARY = ROOT / "schema" / "summary.yaml"           # the response schema facets are returned in
-PROFILES = ROOT / "schema" / "summary-profiles.yaml"  # the response contract each profile enforces
+SUMMARY = ROOT / "schema" / "bdchm" / "ext" / "summary.yaml" # the response schema facets are returned in
+PROFILES = ROOT / "schema" / "app" / "summary-profiles.yaml"  # the response contract each profile enforces
 INERT_STAGE_FIELDS = {"number", "available", "pool", "profile"}
 NUMERIC = {"integer", "decimal", "float", "double"}
 

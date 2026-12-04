@@ -7,7 +7,8 @@ src/test/resources/postgres/*.sql text eol=lf
 
 
 # Use consistent line endings for catalog and schema files.
-schema/portal-varlib/** text eol=lf
+schema/app/portal-varlib/** text eol=lf
+schema/bdchm/varlib/** text eol=lf
 src/main/resources/harmonized/catalogs/*.json text eol=lf
 # Preserve whitespace in vendored upstream files.
-schema/portal-varlib/vendor/** -whitespace
+schema/bdchm/varlib/** -whitespace

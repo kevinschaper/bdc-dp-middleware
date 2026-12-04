@@ -14,8 +14,8 @@ default_prefix: portal
 default_range: string
 imports:
   - linkml:types
-  - vendor/bdc_variable_library
-  - ../terms
+  - ../../bdchm/varlib/bdc_variable_library
+  - ../../bdchm/ext/terms
 classes:
   PortalVariableCatalog:
     tree_root: true

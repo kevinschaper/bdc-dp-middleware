@@ -20,10 +20,10 @@ default_range: string
 
 imports:
   - linkml:types
-  - ../../synthetic/bdchm
-  - ../bdchm_governed
+  - ../bdchm/bdchm
+  - ../bdchm/ext/bdchm_governed
   - ./common
-  - ../policy               # TierNameEnum: the disclosure policy is the source of truth for tiers
+  - ../app/policy             # TierNameEnum: the disclosure policy is the source of truth for tiers
 
 classes:
 
@@ -496,13 +496,13 @@ classes:
 
 enums:
 
-  # A copy of the generated profiles' CountModeEnum (schema/summary-profiles.yaml), which is the source
+  # A copy of the generated profiles' CountModeEnum (schema/app/summary-profiles.yaml), which is the source
   # of truth. It cannot be imported: the profiles and the policy schema (imported above for tiers) both
   # define min_count. schema/tests/check_schema.py fails if the two differ.
   CountModeEnum:
     description: Whether a count was returned with noise or exact; the response contract's count_mode.
     annotations:
-      copy_of: summary-profiles.yaml#CountModeEnum
+      copy_of: app/summary-profiles.yaml#CountModeEnum
     permissible_values:
       EXACT:
         description: The exact count.

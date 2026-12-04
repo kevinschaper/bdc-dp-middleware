@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CONTRACT = ROOT / 'schema/portal-varlib'
+CONTRACT = ROOT / 'schema/app/portal-varlib'
 DEFAULT = ROOT / 'src/main/resources/harmonized/catalogs/manifest.json'
 
 

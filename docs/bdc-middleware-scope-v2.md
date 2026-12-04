@@ -137,4 +137,4 @@ Illustrative error, not a captured live response:
 - [Monarch application repository](https://github.com/monarch-initiative/monarch-app/)
 - [RTI transformation specifications](https://github.com/RTIInternational/NHLBI-BDC-DMC-HV/tree/main/priority_variables_transform)
 - Implementation contracts: `src/main/resources/graphql/core/schema.graphqls` and `src/main/resources/graphql/core/summary.graphqls`.
-- Summary source contract: `schema/summary.yaml`; deployed GraphQL schema remains authoritative for available operations and selections.
+- Summary source contract: `schema/bdchm/ext/summary.yaml`; deployed GraphQL schema remains authoritative for available operations and selections.

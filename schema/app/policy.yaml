@@ -1123,7 +1123,7 @@ enums:
       api_counting:
         description: Event rows, entitlements and eligibility, for counts on arbitrary criteria.
   ProfileEnum:
-    description: The generated profiles in schema/summary-profiles.yaml.
+    description: The generated profiles in schema/app/summary-profiles.yaml.
     permissible_values:
       none:
         description: The stage returns no counts.

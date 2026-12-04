@@ -8,7 +8,7 @@ import pytest
 import yaml
 from jsonschema import Draft202012Validator
 
-from schema.generate_summary_profiles import json_schema
+from schema.scripts.generate_summary_profiles import json_schema
 
 SCHEMA_DIR = Path(__file__).resolve().parent.parent
 # The policy's threshold, so these fixtures follow it rather than a copy that can drift.
@@ -332,7 +332,7 @@ def test_exact_totals_gives_nothing_per_study_outside_scope(validators, violatio
 def test_every_profile_declares_what_it_releases():
     """Each response profile declares its figures in the profiles' own vocabulary, in slots it has."""
     from linkml_runtime import SchemaView
-    view = SchemaView(str(SCHEMA_DIR / 'summary-profiles.yaml'))
+    view = SchemaView(str(SCHEMA_DIR / 'app' / 'summary-profiles.yaml'))
     vocabulary = {name: set(view.get_enum(enum).permissible_values) for name, enum in (
         ('scope', 'ReleaseScopeEnum'), ('split', 'ReleaseSplitEnum'), ('count_mode', 'CountModeEnum'))}
     responses = [c for c in view.all_classes() if view.get_class(c).is_a == 'DisclosedSummaryResponse']
@@ -349,7 +349,7 @@ def test_every_profile_declares_what_it_releases():
 
 
 def test_generator_is_reproducible():
-    path = SCHEMA_DIR / 'summary-profiles.yaml'
+    path = SCHEMA_DIR / 'app' / 'summary-profiles.yaml'
     before = path.read_text()
-    subprocess.run([sys.executable, str(SCHEMA_DIR / 'generate_summary_profiles.py')], check=True)  # noqa: S603
+    subprocess.run([sys.executable, str(SCHEMA_DIR / 'scripts' / 'generate_summary_profiles.py')], check=True)  # noqa: S603
     assert path.read_text() == before

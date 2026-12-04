@@ -21,7 +21,7 @@ default_range: string
 
 imports:
   - linkml:types
-  - ../synthetic/bdchm
+  - ../bdchm
   - ./dbgap_consent
 
 classes:

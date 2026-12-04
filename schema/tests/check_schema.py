@@ -14,7 +14,7 @@ Checks, per table or view named by a class's `table` or `view` annotation:
 Views are checked for columns only.
 
 Also checks that every bdchm: CURIE in a class's or column's exact_mappings or related_mappings
-names a class or slot in the pinned BDC-HM (synthetic/bdchm.yaml), so a mapping to a slot the
+names a class or slot in the pinned BDC-HM (schema/bdchm/bdchm.yaml), so a mapping to a slot the
 pinned version lacks fails here rather than at load time; and that every enum annotated
 copy_of: FILE#ENUM (FILE relative to schema/) has exactly the values of that enum, for enums a
 model copies because it cannot import their source.
@@ -38,7 +38,7 @@ from pglast import ast
 from pglast.enums import ConstrType
 
 ROOT = Path(__file__).resolve().parents[2]  # repository root: schema/tests/check_schema.py
-BDCHM = "synthetic/bdchm.yaml"
+BDCHM = "schema/bdchm/bdchm.yaml"
 PAIRS = [("schema/db/metadata.yaml", "schema/db/metadata.sql"),
          ("schema/db/hm_index.yaml", "schema/db/hm_index.sql"),
          # future additions, not deployed: checked so they keep matching the deployed models
