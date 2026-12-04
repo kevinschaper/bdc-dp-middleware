@@ -139,31 +139,12 @@ classes:
     - relations
     - research_studies
     - studies
-    - records
     - seed
     - summary
     - participant_count
     slot_usage:
       studies:
         range: StudySummary
-  ParticipantRecords:
-    description: Participant-level records, kept apart from summaries.
-    attributes:
-      record_conditions:
-        description: Condition records.
-        range: Condition
-        multivalued: true
-        inlined_as_list: true
-      record_demographics:
-        description: Demography records.
-        range: Demography
-        multivalued: true
-        inlined_as_list: true
-      record_measurements:
-        description: MeasurementObservation records.
-        range: MeasurementObservation
-        multivalued: true
-        inlined_as_list: true
   StudyContribution:
     description: Matching participants within one study for the containing facet or value.
     slots:
@@ -278,10 +259,6 @@ slots:
     range: MeasurementObservationSummary
     multivalued: true
     inlined_as_list: true
-  records:
-    description: Participant-level records about the participants counted.
-    range: ParticipantRecords
-    inlined: true
   seed:
     description: Optional legacy search-text echo. Focus identifies concepts; seed is absent for page load.
     range: string
