@@ -17,8 +17,19 @@ END
 $$;
 
 -- A loading release needs no overview record.
-INSERT INTO catalog.release (release, delta_version, schema_version, kg_version, status, loaded_at)
-VALUES ('pr_overview_test', 1, '0.1.0', 'kg-1', 'loading', now());
+INSERT INTO catalog.release (release, manifest_sha256, created_on, delta_version, schema_version,
+                             data_model_version, varlib_version, varlib_source, kg_version, kg_source,
+                             status, loaded_at)
+VALUES ('pr_overview_test', repeat('0', 64), now(), 1, '0.1.0',
+        'bdchm-1', 'varlib-1', 'portal', 'kg-1', 'dmc', 'loading', now());
+
+-- Component sources are 'dmc' or 'portal', and the manifest digest is lowercase hex SHA-256.
+SELECT pg_temp.expect_check_failure($q$UPDATE catalog.release SET varlib_source = 'other'
+  WHERE release = 'pr_overview_test'$q$);
+SELECT pg_temp.expect_check_failure($q$UPDATE catalog.release SET kg_source = 'other'
+  WHERE release = 'pr_overview_test'$q$);
+SELECT pg_temp.expect_check_failure($q$UPDATE catalog.release SET manifest_sha256 = 'sha256:abc'
+  WHERE release = 'pr_overview_test'$q$);
 
 -- Activating without a complete overview record fails release_overview_complete.
 SELECT pg_temp.expect_check_failure($q$UPDATE catalog.release SET status = 'active'

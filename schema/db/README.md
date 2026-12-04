@@ -44,17 +44,27 @@ enabled, and neither is.
 ### Releases
 
 Each data release is a pinned Delta version, recorded in `catalog.release`
-with its schema and BDC-KG versions. Release-scoped tables in `hm` are
-partitioned by release:
+with its schema and BDC-KG versions. The DMC describes each release in a
+manifest (study-palette `schema/release.yaml`). The rebuild job takes the
+release ID from the manifest's `id`; it never picks one at load time. It also
+records the manifest's SHA-256 and `created_on`, and the versions of its
+`data_model`, `variable_library` and `knowledge_graph`. The manifest makes
+the Variable Library and the BDC-KG optional until the DMC delivers them with
+every release. When one is missing, the job uses a version from its own
+configuration and records `portal` in `varlib_source` or `kg_source` (`dmc`
+otherwise). Once the DMC always delivers both, a release check can reject
+`portal`.
 
-1. The rebuild job calls `hm.create_release_partitions('2026.10')`, which adds
+Release-scoped tables in `hm` are partitioned by release:
+
+1. The rebuild job calls `hm.create_release_partitions('example-2027.1')`, which adds
    one partition per table.
 2. It loads the release, builds `hm.public_summary`, copies that table's
    one-term study listings into `catalog.term_availability`, writes
    `hm.release_check` rows, and activates the release in `catalog.release`
    only if every check passed.
 3. When a release is retired, it is marked retired in `catalog.release`, then
-   `hm.retire_release_partitions('2026.10')` detaches and drops its partitions.
+   `hm.retire_release_partitions('example-2027.1')` detaches and drops its partitions.
    `bdc_dp_hm_index` cannot check the first step, so the caller must do it.
    Retiring also drops the release's `hm.public_summary` rows.
 

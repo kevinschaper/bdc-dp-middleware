@@ -25,12 +25,22 @@ COMMENT ON SCHEMA access IS
 -- These columns record what that row was computed under, so the middleware can refuse a stale
 -- overview. Written by the rebuild job with the overview; they may be empty while a release is
 -- loading, and an active release must have them.
+-- The release and its component versions come from the DMC's release manifest (study-palette
+-- schema/release.yaml). Until the DMC delivers the Variable Library and BDC-KG with every
+-- release, the rebuild job takes a version from its own configuration when the manifest has
+-- none, and records 'portal' as its source.
 CREATE TABLE catalog.release (
-  release                   text PRIMARY KEY,      -- e.g. '2026.10'
+  release                   text PRIMARY KEY,      -- the manifest's id, e.g. 'example-2027.1'
+  manifest_sha256           text        NOT NULL CHECK (manifest_sha256 ~ '^[0-9a-f]{64}$'),  -- SHA-256 of the manifest loaded
+  created_on                timestamptz NOT NULL,  -- the manifest's created_on
   delta_version             bigint      NOT NULL,  -- pinned version of the governed Delta tables
   schema_version            text        NOT NULL,  -- bdchm_governed schema version
-  kg_version                text        NOT NULL,  -- pinned BDC-KG version for terms, closure and mappings
-  status                    text        NOT NULL CHECK (status IN ('loading', 'active', 'retired')),
+  data_model_version        text        NOT NULL,  -- the manifest's data_model.version (BDC-HM)
+  varlib_version            text        NOT NULL,  -- the manifest's variable_library.version, else the job's configured one
+  varlib_source             text        NOT NULL CHECK (varlib_source IN ('dmc', 'portal')),
+  kg_version                text        NOT NULL,  -- the manifest's knowledge_graph.version, else the job's configured one
+  kg_source                 text        NOT NULL CHECK (kg_source IN ('dmc', 'portal')),
+  status                   text        NOT NULL CHECK (status IN ('loading', 'active', 'retired')),
   loaded_at                 timestamptz NOT NULL,
   overview_policy_version   integer,               -- disclosure policy the overview was shaped under
   eligibility_fingerprint   text,                  -- consent eligibility the overview was computed against
@@ -64,7 +74,7 @@ CREATE INDEX term_closure_descendant_idx ON catalog.term_closure (release, desce
 CREATE TABLE catalog.study (
   release            text REFERENCES catalog.release,
   research_study_id  text,
-  accession          text NOT NULL,              -- 'phs001234.v3.p1'
+  accession          text NOT NULL CHECK (accession ~ '^phs\d{6}\.v\d+\.p\d+$'),   -- 'phs001234.v3.p1': version and participant set in this release
   title              text NOT NULL,
   description        text,
   PRIMARY KEY (release, research_study_id)
@@ -183,10 +193,12 @@ CREATE TABLE access.entitlement (                  -- one row per consent group 
   ras_subject       text REFERENCES access.account,
   consent_group_id  text CHECK (consent_group_id ~ '^phs\d{6}\.c\d+$'),
   visa_id           text,
+  granted_accession text        NOT NULL CHECK (granted_accession ~ '^phs\d{6}\.v\d+\.p\d+$'),  -- 'phs002410.v1.p1', from the visa; audit only, never used in access decisions
   issuer            text        NOT NULL,
   granted_at        timestamptz NOT NULL,
   expires_at        timestamptz NOT NULL,          -- never later than the visa's expiry
-  PRIMARY KEY (ras_subject, consent_group_id, visa_id)
+  PRIMARY KEY (ras_subject, consent_group_id, visa_id),
+  CHECK (starts_with(consent_group_id, split_part(granted_accession, '.', 1) || '.c'))
 );
 CREATE INDEX entitlement_expiry_idx ON access.entitlement (expires_at);
 

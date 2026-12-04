@@ -6,7 +6,7 @@ description: >-
   schema holds accounts, entitlements and the query ledger. Contains no
   participant-level data. See bdchm_db_common for the conventions.
 license: MIT
-version: 0.3.0
+version: 0.4.0
 
 prefixes:
   linkml: https://w3id.org/linkml/
@@ -32,13 +32,35 @@ classes:
       One release of the governed data, with what its overview was computed under. The overview's
       total, studies listed and facets are its row in hm.public_summary (bdc_dp_hm_index); these
       values let the middleware refuse a stale overview. They may be empty while a release is
-      loading; an active release must have them.
+      loading; an active release must have them. The release and its component versions come from
+      the DMC's release manifest (study-palette schema/release.yaml).
     annotations:
       table: catalog.release
       origin: system
+      source: The DMC release manifest the rebuild job loaded (study-palette schema/release.yaml).
     attributes:
       release:
         identifier: true
+        description: The release, as the portal reports it. Summary responses carry it as their release.
+        examples:
+          - value: example-2027.1
+        annotations:
+          source_slot: Release.id
+          derivation: >-
+            Taken from the manifest the rebuild job loads, never chosen at load time. It names the
+            release's hm partitions, so it must be accepted by hm.release_suffix.
+      manifest_sha256:
+        required: true
+        pattern: '^[0-9a-f]{64}$'
+        description: The SHA-256 digest, in hex, of the manifest file the release was loaded from.
+        annotations:
+          derivation: Computed by the rebuild job over the manifest's bytes as read.
+      created_on:
+        range: datetime
+        required: true
+        description: When the DMC created the manifest.
+        annotations:
+          source_slot: Release.created_on
       delta_version:
         range: integer
         required: true
@@ -46,9 +68,35 @@ classes:
       schema_version:
         required: true
         description: Version of the bdchm_governed schema the release was validated against.
+      data_model_version:
+        required: true
+        description: The BDC-HM version the release's harmonized data conforms to.
+        annotations:
+          source_slot: Release.data_model.version
+      varlib_version:
+        required: true
+        description: The Variable Library version the release was loaded with.
+        annotations:
+          source_slot: Release.variable_library.version
+          derivation: >-
+            The manifest's variable_library.version when present; otherwise the version set in the
+            rebuild job's configuration, with varlib_source 'portal'.
+      varlib_source:
+        range: ReleaseComponentSourceEnum
+        required: true
+        description: Who supplied varlib_version.
       kg_version:
         required: true
         description: Pinned BDC-KG version the release's terms, closure and study mappings were exported from.
+        annotations:
+          source_slot: Release.knowledge_graph.version
+          derivation: >-
+            The manifest's knowledge_graph.version when present; otherwise the version set in the
+            rebuild job's configuration, with kg_source 'portal'.
+      kg_source:
+        range: ReleaseComponentSourceEnum
+        required: true
+        description: Who supplied kg_version.
       status:
         range: ReleaseStatusEnum
         required: true
@@ -509,6 +557,18 @@ classes:
         required: true
 
 enums:
+
+  ReleaseComponentSourceEnum:
+    description: >-
+      Who supplied a release component's version. The release manifest makes the Variable Library
+      and the BDC-KG optional until the DMC delivers them with every release; until then the
+      rebuild job falls back to a version in its own configuration. Once the DMC always delivers
+      them, a release check can reject 'portal'.
+    permissible_values:
+      dmc:
+        description: Named in the DMC's release manifest.
+      portal:
+        description: Absent from the manifest; set in the rebuild job's configuration.
 
   # A copy of the generated profiles' CountModeEnum (schema/app/summary-profiles.yaml), which is the source
   # of truth. It cannot be imported: the profiles and the policy schema (imported above for tiers) both
