@@ -64,7 +64,7 @@ CREATE INDEX term_closure_descendant_idx ON catalog.term_closure (release, desce
 CREATE TABLE catalog.study (
   release            text REFERENCES catalog.release,
   research_study_id  text,
-  accession          text NOT NULL,              -- 'phs001234.v3.p1'
+  accession          text NOT NULL CHECK (accession ~ '^phs\d{6}\.v\d+\.p\d+$'),   -- 'phs001234.v3.p1': version and participant set in this release
   title              text NOT NULL,
   description        text,
   PRIMARY KEY (release, research_study_id)
@@ -183,10 +183,12 @@ CREATE TABLE access.entitlement (                  -- one row per consent group 
   ras_subject       text REFERENCES access.account,
   consent_group_id  text CHECK (consent_group_id ~ '^phs\d{6}\.c\d+$'),
   visa_id           text,
+  granted_accession text        NOT NULL CHECK (granted_accession ~ '^phs\d{6}\.v\d+\.p\d+$'),  -- 'phs002410.v1.p1', from the visa; audit only, never used in access decisions
   issuer            text        NOT NULL,
   granted_at        timestamptz NOT NULL,
   expires_at        timestamptz NOT NULL,          -- never later than the visa's expiry
-  PRIMARY KEY (ras_subject, consent_group_id, visa_id)
+  PRIMARY KEY (ras_subject, consent_group_id, visa_id),
+  CHECK (starts_with(consent_group_id, split_part(granted_accession, '.', 1) || '.c'))
 );
 CREATE INDEX entitlement_expiry_idx ON access.entitlement (expires_at);
 

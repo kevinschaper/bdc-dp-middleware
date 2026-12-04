@@ -146,6 +146,11 @@ classes:
           source_slot: ResearchStudy.id
       accession:
         required: true
+        pattern: '^phs\d{6}\.v\d+\.p\d+$'
+        description: >-
+          The dbGaP accession of the study as loaded in this release, with its version and participant
+          set (phs001234.v3.p1). Compare with access.entitlement.granted_accession to find visas granted
+          against a different version or participant set.
         exact_mappings:
           - bdchm:accession_number
         annotations:
@@ -404,6 +409,15 @@ classes:
           - dbgapc:consent_group_id
       visa_id:
         required: true
+      granted_accession:
+        required: true
+        pattern: '^phs\d{6}\.v\d+\.p\d+$'
+        description: >-
+          The full study accession the visa grants (phs002410.v1.p1), including version and participant
+          set. Kept for audit only and never used in access decisions, which use consent_group_id. Its
+          study must be consent_group_id's study.
+        related_mappings:
+          - bdchm:accession_number
       issuer:
         required: true
         description: The visa's issuer, from the trusted-issuer allowlist.

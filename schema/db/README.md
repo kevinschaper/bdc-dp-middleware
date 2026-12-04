@@ -62,6 +62,23 @@ partitioned by release:
 verified before each release was served, and the rebuild job cannot delete
 from it.
 
+### Study versions and visas
+
+`catalog.study.accession` records the dbGaP study version and participant set
+each release was loaded from (`phs002410.v2.p1`). `access.entitlement.granted_accession`
+records the full accession the visa granted (`phs002410.v1.p1`). It is kept for
+audit and never used in access decisions, which use `consent_group_id` only.
+Entitlements whose visa names a different version or participant set than an
+active release serves:
+
+```sql
+SELECT e.ras_subject, e.consent_group_id, e.granted_accession, r.release, s.accession
+FROM access.entitlement e
+JOIN catalog.study   s ON split_part(s.accession, '.', 1) = split_part(e.granted_accession, '.', 1)
+JOIN catalog.release r ON r.release = s.release AND r.status = 'active'
+WHERE s.accession <> e.granted_accession;
+```
+
 ### Consent groups and eligibility
 
 `catalog.consent_group` holds versioned, curated meaning.
