@@ -1,4 +1,4 @@
-id: https://example.org/bdchm-cohort-expression
+id: https://w3id.org/bdc-dp-middleware/cohort-expression
 name: bdchm_cohort_expression
 title: Cohort expression model over BDC-HM
 description: >-
@@ -10,10 +10,12 @@ description: >-
   adds a boolean tree (all, any, none) that can nest to any depth.
 
 
-  Two shapes share this one model. A boolean expression uses only `criteria`
-  and is what live counts accept. A temporal expression adds `index_event` and
+  Two shapes share this one model. A boolean expression uses only `criteria`.
+  A temporal expression adds `index_event` and
   `inclusion_rules`; windows are measured as differences between BDC-HM ages in
-  days, so no calendar dates are needed.
+  days, so no calendar dates are needed. Which shapes, operators, value ranges
+  and windows each tier may use at each stage is set by the disclosure policy
+  (policy/disclosure-policy.yaml), not by this schema.
 
 
   Semantics that apply everywhere:
@@ -35,7 +37,7 @@ version: 0.1.0
 prefixes:
   linkml: https://w3id.org/linkml/
   bdchm: https://w3id.org/bdchm/
-  cohort: https://example.org/bdchm-cohort-expression/
+  cohort: https://w3id.org/bdc-dp-middleware/cohort-expression/
 
 default_prefix: cohort
 default_range: string
@@ -342,6 +344,12 @@ classes:
       - bdchm:Participant
     attributes:
       age_at_index:
+        description: >-
+          Age at index, in days. No harmonized study populates
+          Participant.age_at_index, so the query compiler reads
+          ParticipantAttribute.age_at_baseline_days (hm_index age_at_baseline_days),
+          the same pairing the disclosure policy's age facet uses. That pairing
+          is still to be confirmed with study-palette (policy/README.md, "Age basis").
         range: AgeRange
         inlined: true
         exact_mappings:

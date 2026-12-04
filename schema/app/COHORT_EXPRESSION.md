@@ -1,6 +1,6 @@
 # Cohort Expression Model (`bdchm_cohort_expression`)
 
-**Schema:** `bdchm_cohort_expression.yaml` · **Version:** 0.1.0 · **Imports:** `linkml:types`, `bdchm`
+**Schema:** `cohort-expression.yaml` · **Version:** 0.1.0 · **Imports:** `linkml:types`, `bdchm`
 **Examples:** `examples/boolean_nested.yaml`, `examples/temporal.yaml`
 
 ## Purpose
@@ -16,10 +16,12 @@ The model has two goals:
 
 The structure borrows the concepts of OHDSI's Circe cohort definitions (an index event, inclusion rules, time windows and occurrence counts) and adds a boolean tree that nests to any depth. One model covers two shapes:
 
-| Shape | Uses | Accepted by |
-| --- | --- | --- |
-| Boolean | `criteria` only | Live counts (stages 1–3) and refinement |
-| Temporal | `criteria`, plus `index_event` and `inclusion_rules` | Refinement (stage 4) and later |
+| Shape | Uses |
+| --- | --- |
+| Boolean | `criteria` only |
+| Temporal | `criteria`, plus `index_event` and `inclusion_rules` |
+
+Which shape, operators, number of terms, nesting depth, value ranges and time windows a tier may use at each stage is set by the [disclosure policy](../../policy/disclosure-policy.yaml), not by this schema. For example, under policy version 2 stage 1 returns no counts; public stage 3 reads the fixed public table and allows only `all` over at most two terms; authenticated stage 3 allows up to 20 terms nested 3 deep; and value ranges and windows belong to stage 4, where authenticated ranges must be at least one bin wide (`MIN_ONE_BIN`) and windows at least 30 days. Where this document and the policy disagree, the policy wins.
 
 A researcher who starts with a boolean expression and adds a time window keeps the same expression; nothing is translated between stages.
 
@@ -49,8 +51,10 @@ Each criterion class constrains one BDC-HM class. Its fields declare the BDC-HM 
 | `ProcedureCriterion` | `Procedure` | `procedure_concept`, `procedure_status` | `age_at_procedure` |
 | `DrugExposureCriterion` | `DrugExposure` | `drug_concept`, `exposure_status` | `age_at_exposure_start` (default), `age_at_exposure_end` |
 | `MeasurementObservationCriterion` | `MeasurementObservation` | `observation_type`, `value_quantity` | `age_at_observation` |
-| `ParticipantCriterion` | `Participant` | `age_at_index` | Not usable as an index event |
+| `ParticipantCriterion` | `Participant` | `age_at_index`, read from `age_at_baseline_days` (see below) | Not usable as an index event |
 | `DemographyCriterion` | `Demography` | `sex`, `race`, `ethnicity` | Not usable as an index event |
+
+No harmonized study populates `Participant.age_at_index`. The compiler therefore evaluates `age_at_index` against the participant index's `age_at_baseline_days` (the age at the study's curated baseline visit), the same pairing the policy's `age` facet uses. A participant without a baseline visit has no age and does not match an age criterion. The pairing is still to be confirmed with study-palette; see "Age basis" in the [policy README](../../policy/README.md).
 
 Enum values are BDC-HM's own permissible value names, not the codes they mean. For example, Self is `ONESELF` (meaning `OMOP:45884467`) and female is `FEMALE` (meaning `OMOP:8532`).
 
@@ -128,15 +132,15 @@ A converter to or from Circe is possible but would also need to translate OMOP c
 
 ## How the rest of the system uses it
 
-- **Query compiler.** The API validates an expression against this schema, canonicalizes it, and compiles it to SQL against the counting database. Groups become `INTERSECT`, `UNION` and `EXCEPT` over term posting lists; windows become joins on age differences.
-- **Live counts.** Stages 1–3 accept only `criteria`, with presence criteria and value ranges that fall on summary bin edges.
+- **Query compiler.** The API validates an expression against this schema, canonicalizes it, and compiles it to SQL against the participant index (`hm_index`). Groups become `INTERSECT`, `UNION` and `EXCEPT` over term posting lists; windows become joins on age differences.
+- **Live counts.** What each stage accepts is checked against the disclosure policy (see [Design at a glance](#design-at-a-glance)).
 - **Saved cohorts.** A materialized cohort stores its expression, so it can be re-run or audited against its release.
 - **Summary responses.** Responses record the canonical expression's hash; the full expression is retained with the request, not reconstructed from the response.
-- **GraphQL.** The API's input types mirror this schema one for one.
+- **GraphQL.** Not yet exposed. No GraphQL input type for cohort expressions exists yet; when one is added it should be generated from, or tested against, this schema.
 
 ## Validation: what it catches and what it doesn't
 
-Validation with `linkml-validate -s bdchm_cohort_expression.yaml -C CohortExpression` rejects, among others:
+Validation with `linkml-validate -s cohort-expression.yaml -C CohortExpression` rejects, among others:
 
 - an unknown status for a criterion's BDC-HM class;
 - an occurrence with more than one of `at_least`, `at_most` and `exactly`;
@@ -146,15 +150,15 @@ Validation with `linkml-validate -s bdchm_cohort_expression.yaml -C CohortExpres
 It does not catch:
 
 - **Units.** BDC-HM's `UnitOfMeasurementEnum` draws on UCUM with no fixed list, so any unit passes. The API checks units against the release.
-- **Rules that span objects.** "A value range needs at least one bound" and "live counts accept only `criteria`" are documented here and enforced by the API.
+- **Rules that span objects.** "A value range needs at least one bound" and the per-stage limits in the disclosure policy are enforced by the API.
 
 ### A note on BDC-HM's historical status enum
 
-BDC-HM builds `HistoricalStatusEnum` by inheriting `StatusEnum` and adding `HISTORICAL`. LinkML's JSON Schema output does not expand inherited enum values, so validation against it accepts any status. This schema therefore uses `HistoricalStatusValuesEnum`, an explicit copy of the four values linked to BDC-HM's enum. Keep it in step with BDC-HM; the counting database schema uses the same copy.
+BDC-HM builds `HistoricalStatusEnum` by inheriting `StatusEnum` and adding `HISTORICAL`. LinkML's JSON Schema output does not expand inherited enum values, so validation against it accepts any status. This schema therefore uses `HistoricalStatusValuesEnum`, an explicit copy of the four values linked to BDC-HM's enum. Keep it in step with BDC-HM; the participant index schema uses the same copy.
 
 ## Open items
 
 - [ ] Verify the example MONDO and LOINC identifiers against the BDC-KG release.
 - [ ] Decide whether interoperability with ATLAS and the OHDSI Phenotype Library is needed, which would favor field names closer to Circe.
-- [ ] Set limits on nesting depth and number of operands, enforced by the API.
-- [ ] Replace the separate `FilterExpression` and informal cohort format in the proposal with references to this schema.
+- [ ] Confirm with study-palette that `age_at_index` criteria read `age_at_baseline_days`, before this ships.
+- [ ] Add GraphQL input types for cohort expressions and a test that they match this schema.
