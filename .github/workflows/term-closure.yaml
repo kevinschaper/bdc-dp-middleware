@@ -1,0 +1,25 @@
+name: Term closure
+on:
+  pull_request:
+    paths: ['scripts/build_term_closure.py', 'scripts/test_build_term_closure.py',
+            'scripts/requirements-term-closure.txt', 'src/main/resources/harmonized/catalogs/**',
+            '.github/workflows/term-closure.yaml']
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  term-closure:
+    name: Term closure builder
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install pinned tools
+        run: python -m pip install -r scripts/requirements-term-closure.txt
+      - name: Test the term closure builder
+        run: python -m unittest discover -s scripts -p test_build_term_closure.py
