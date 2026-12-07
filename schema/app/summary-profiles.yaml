@@ -430,7 +430,6 @@ classes:
       count_mode: *id008
       summary:
         range: TotalsSummaryFacets
-      records: *id010
     annotations:
       releases:
         value:
@@ -529,7 +528,6 @@ classes:
       count_mode: *id008
       summary:
         range: BreakdownSummaryFacets
-      records: *id010
     annotations:
       releases:
         value:
@@ -627,7 +625,6 @@ classes:
       outside_scope: *id019
       summary:
         range: ExactTotalsSummaryFacets
-      records: *id010
     annotations:
       releases:
         value:
@@ -724,7 +721,6 @@ classes:
       outside_scope: *id010
       summary:
         range: ExactBreakdownSummaryFacets
-      records: *id010
     annotations:
       releases:
         value:

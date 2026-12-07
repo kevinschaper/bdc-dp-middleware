@@ -81,15 +81,13 @@ def test_every_totals_facet_restricts_disclosure(validators, slot, violation):
     assert not validators['TotalsSummaryResponse'].is_valid(data)
 
 
-@pytest.mark.parametrize('violation', ['root-exact', 'study-count', 'records', 'outside-scope'])
+@pytest.mark.parametrize('violation', ['root-exact', 'study-count', 'outside-scope'])
 def test_totals_rejects_forbidden_fields(validators, violation):
     data = copy.deepcopy(TOTALS)
     if violation == 'root-exact':
         data['count_mode'] = 'EXACT'
     elif violation == 'study-count':
         data['studies'][0]['participant_count'] = 40
-    elif violation == 'records':
-        data['records'] = {}
     else:
         data['outside_scope'] = {'count_status': 'WITHHELD', 'count_mode': 'OBFUSCATED', 'consent_group_count': 1}
     assert not validators['TotalsSummaryResponse'].is_valid(data)
@@ -267,7 +265,7 @@ def exact_breakdown():
     return data
 
 
-@pytest.mark.parametrize('violation', [None, 'root-total', 'facet-total', 'root-status', 'outside-scope', 'records'])
+@pytest.mark.parametrize('violation', [None, 'root-total', 'facet-total', 'root-status', 'outside-scope'])
 def test_exact_breakdown_releases_no_total(validators, violation):
     data = exact_breakdown()
     facet = data['summary']['conditions'][0]
@@ -279,8 +277,6 @@ def test_exact_breakdown_releases_no_total(validators, violation):
         data['count_status'] = 'WITHHELD'
     elif violation == 'outside-scope':
         data['outside_scope'] = {'count_status': 'WITHHELD', 'count_mode': 'OBFUSCATED', 'consent_group_count': 1}
-    elif violation == 'records':
-        data['records'] = {}
     assert validators['ExactBreakdownSummaryResponse'].is_valid(data) == (violation is None)
 
 
@@ -308,7 +304,7 @@ def test_exact_totals_validates(validators):
 
 
 @pytest.mark.parametrize('violation', [
-    'study-count-outside', 'contribution-outside', 'outside-exact', 'root-obfuscated', 'records', 'outside-no-status',
+    'study-count-outside', 'contribution-outside', 'outside-exact', 'root-obfuscated', 'outside-no-status',
 ])
 def test_exact_totals_gives_nothing_per_study_outside_scope(validators, violation):
     data = exact_totals()
@@ -322,8 +318,6 @@ def test_exact_totals_gives_nothing_per_study_outside_scope(validators, violatio
         data['outside_scope']['count_mode'] = 'EXACT'
     elif violation == 'root-obfuscated':
         data['count_mode'] = 'OBFUSCATED'
-    elif violation == 'records':
-        data['records'] = {}
     else:
         del data['summary']['conditions'][0]['outside_scope']['count_status']
     assert not validators['ExactTotalsSummaryResponse'].is_valid(data)

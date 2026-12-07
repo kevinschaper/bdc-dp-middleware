@@ -363,7 +363,6 @@ def main():
             **declared,
             **RESPONSES[profile],
             "summary": {"range": profile + "SummaryFacets"},
-            "records": ABSENT,
         }
         response["annotations"] = release_annotations(profile)
         classes[profile + "SummaryResponse"] = response
