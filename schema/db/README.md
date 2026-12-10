@@ -65,8 +65,9 @@ descendant, and with itself, so one lookup expands a concept:
 `concept IN (SELECT descendant FROM term_closure WHERE ancestor = :curie)`.
 [`scripts/build_term_closure.py`](../../scripts/build_term_closure.py) builds a
 release's rows from a pinned Monarch KG release (read in place over HTTPS) and
-our concepts (the packaged VarLib catalogs, or a list such as the release's
-`hm.event` concepts). It keeps rows with one of our concepts on either side:
+our concepts: the packaged VarLib catalogs plus the release's `hm.event`
+concepts, which can be more specific than any catalog concept (type 2 diabetes
+under diabetes mellitus). It keeps rows with one of our concepts on either side:
 
 - **Up:** every KG term above a concept, so a broad term reaches the concepts
   under it.

@@ -1,7 +1,7 @@
 """Build a release's term_closure rows (catalog.term_closure, hm.term_closure) from Monarch KG.
 
 Each row pairs a term with one of its descendants. A row is kept when either side is one of our
-concepts, the concept CURIEs of the packaged VarLib catalogs by default:
+concepts: the concept CURIEs of the packaged VarLib catalogs, plus any --concepts list:
 
 - concept -> every term above it: any KG term can be looked up, and the lookup reaches our
   concepts under it;
@@ -24,15 +24,17 @@ release and record its date as catalog.release.kg_version:
     pip install -r scripts/requirements-term-closure.txt
     python scripts/build_term_closure.py --release 2026.10 \\
         --kg https://storage.googleapis.com/data-public-monarchinitiative/monarch-kg/2026-12-02/monarch-kg.duckdb \\
-        --out term_closure.csv
+        --concepts event_concepts.csv --out term_closure.csv
 
 then, in each database:
 
     \\copy catalog.term_closure (release, ancestor, descendant) FROM 'term_closure.csv' CSV HEADER
     \\copy hm.term_closure (release, ancestor, descendant) FROM 'term_closure.csv' CSV HEADER
 
---concepts takes a one-column CSV (header `curie`) in place of the catalogs, for example the
-release's `SELECT DISTINCT concept AS curie FROM hm.event`.
+--concepts takes a one-column CSV (header `curie`) of concepts to add to the catalogs': pass the
+release's `SELECT DISTINCT concept AS curie FROM hm.event`, since events can carry codes more
+specific than any catalog concept (type 2 diabetes under diabetes mellitus). Without them, a term
+above such a code that isn't itself a concept (cardiovascular disease) wouldn't reach it.
 """
 import argparse
 import csv
@@ -112,10 +114,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--release', required=True, help='catalog.release.release, written on every row')
     parser.add_argument('--kg', required=True, help='Monarch KG DuckDB file: a dated release URL or a local path')
-    parser.add_argument('--concepts', type=Path, help='CSV with a `curie` column (default: the packaged catalogs)')
+    parser.add_argument('--concepts', type=Path, help='CSV with a `curie` column, added to the packaged catalogs')
     parser.add_argument('--out', type=Path, required=True, help='CSV to write: release, ancestor, descendant')
     args = parser.parse_args(argv)
-    concepts = csv_concepts(args.concepts) if args.concepts else catalog_concepts()
+    concepts = sorted(set(catalog_concepts()) | set(csv_concepts(args.concepts) if args.concepts else []))
     rows = build(args.kg, concepts)
     with open(args.out, 'w', newline='', encoding='utf-8') as f:
         out = csv.writer(f)

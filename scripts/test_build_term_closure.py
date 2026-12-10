@@ -84,6 +84,16 @@ class TermClosureTest(unittest.TestCase):
         self.assertIn({'release': '2026.10', 'ancestor': 'MONDO:1', 'descendant': 'MONDO:4'}, rows)
         self.assertFalse([r for r in rows if 'N/A' in r.values()], 'N/A is not a concept')
 
+    def test_listed_concepts_are_added_to_the_catalogs(self):
+        concepts = Path(self.temp.name) / 'concepts.csv'
+        concepts.write_text('curie\nMONDO:4\n', encoding='utf-8')
+        out = Path(self.temp.name) / 'term_closure.csv'
+        main(['--release', '2026.10', '--kg', self.kg, '--concepts', str(concepts), '--out', str(out)])
+        with open(out, newline='', encoding='utf-8') as f:
+            rows = {(r['ancestor'], r['descendant']) for r in csv.DictReader(f)}
+        self.assertIn(('MONDO:0005044', 'MONDO:0005044'), rows, 'a catalog concept')
+        self.assertIn(('MONDO:1', 'MONDO:4'), rows, 'a listed concept, reached from a term that is neither')
+
     def test_the_packaged_catalogs_supply_the_default_concepts(self):
         concepts = catalog_concepts()
         self.assertIn('MONDO:0005044', concepts)
