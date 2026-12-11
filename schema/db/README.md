@@ -74,6 +74,15 @@ under diabetes mellitus). It keeps rows with one of our concepts on either side:
 - **Down:** every KG term below a concept, so a term too specific for our data
   can be traced up to the concepts that cover it.
 
+With `--classes-out` it also writes each term's BDC-HM classes, for
+`catalog.term.bdchm_class` (the criterion type a query on the term needs,
+BDC-Portal#204). The first rule with an answer decides: the classes a concept is
+recorded under (`hm.event.source_class`), else the classes of the concepts under
+the term, else the term's Biolink category where it names one class (Disease →
+Condition, Drug → DrugExposure, ...). A term with two classes gets a row for each
+and has no single criterion type; `catalog.term` holds one, so the loader has to
+choose or leave it out.
+
 The KG closure covers subclass, part of (`BFO:0000050`) and has phenotype
 affecting (`UPHENO:0000001`). Concepts the KG lacks (OMOP, RxCUI, ATC and other
 drug vocabularies today) get only their own row. Record the KG release date as

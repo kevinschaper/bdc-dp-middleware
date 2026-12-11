@@ -26,6 +26,8 @@ classes:
       - label
       - vocabulary
       - parents
+      - bdchm_classes
+      - bdchm_class_basis
 
   TermRelation:
     description: A link between two terms outside their hierarchy, such as a disease and its biomarker.
@@ -51,6 +53,16 @@ slots:
     range: Term
     multivalued: true
     inlined: false
+  bdchm_classes:
+    description: >-
+      The BDC-HM classes a cohort criterion on the term searches: its criterionType
+      (BDC-Portal#204). Empty when no rule gives one. Two or more mean the term has no single
+      criterion type, so the client asks which is meant. Built by
+      scripts/build_term_closure.py --classes-out.
+    multivalued: true
+  bdchm_class_basis:
+    description: Which rule gave bdchm_classes; the first rule with an answer decides.
+    range: ClassBasisEnum
   subject:
     range: Term
     inlined: false
@@ -69,6 +81,18 @@ slots:
     required: true
 
 enums:
+  ClassBasisEnum:
+    description: How a term's BDC-HM classes were decided.
+    permissible_values:
+      concept:
+        description: The term is a concept; the classes the release records it under.
+      descendants:
+        description: The classes of the concepts under the term in the closure.
+      category:
+        description: >-
+          The term's Biolink category, where it names one class: Disease and PhenotypicFeature
+          are Condition, Drug is DrugExposure, Procedure is Procedure, ClinicalMeasurement is
+          MeasurementObservation.
   RelationSourceEnum:
     permissible_values:
       KG:
