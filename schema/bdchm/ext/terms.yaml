@@ -11,6 +11,7 @@ prefixes:
   linkml: https://w3id.org/linkml/
   palette: https://w3id.org/tis-lab/study-palette/
   biolink: https://w3id.org/biolink/vocab/
+  bdchm: https://w3id.org/bdchm/
 
 default_prefix: palette
 default_range: string
@@ -26,6 +27,7 @@ classes:
       - label
       - vocabulary
       - parents
+      - bdchm_class
 
   TermRelation:
     description: A link between two terms outside their hierarchy, such as a disease and its biomarker.
@@ -51,6 +53,16 @@ slots:
     range: Term
     multivalued: true
     inlined: false
+  bdchm_class:
+    description: >-
+      The BDC-HM class whose records use the term, and so the criterion type a cohort
+      query on it needs (BDC-Portal#204). The same value as catalog.term.bdchm_class,
+      which the loader takes from the release's events under the term.
+    related_mappings:
+      - bdchm:Condition
+      - bdchm:Procedure
+      - bdchm:DrugExposure
+      - bdchm:MeasurementObservation
   subject:
     range: Term
     inlined: false
